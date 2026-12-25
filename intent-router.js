@@ -61,6 +61,9 @@ async function searchItunes(term, limit = 10) {
   }
 }
 
+const PLAYLIST_OR_MOOD_RE =
+  /\b(playlist|lista\s+de\s+reproducci[oó]n|mix|estaci[oó]n|radio|m[uú]sica\s+(?:para|de\s+fondo|relajante|tranquila|suave|triste|alegre|instrumental|cl[aá]sica|electr[oó]nica|ac[uú]stica|ambiental|lofi|lo-fi|jazz|rock|pop|salsa|cumbia|reggaet[oó]n|rom[aá]ntica)|sonidos\s+de\s+(?:lluvia|naturaleza|mar))\b/i;
+
 async function resolveAppleMusicTrack(rawQuery, hints = {}) {
   const hintSong = typeof hints.songTitle === 'string' ? hints.songTitle.trim() : '';
   const hintArtist = typeof hints.artistName === 'string' ? hints.artistName.trim() : '';
@@ -70,6 +73,12 @@ async function resolveAppleMusicTrack(rawQuery, hints = {}) {
     .trim();
 
   if (!cleaned && !hintSong) return null;
+
+  // Si es una playlist, estación o música por ambiente sin canción específica,
+  // no forzar una sola canción de iTunes para que Apple Music reproduzca una playlist real.
+  if (!hintSong && !hintArtist && PLAYLIST_OR_MOOD_RE.test(String(rawQuery || ''))) {
+    return null;
+  }
 
   // Detectar formato "<canción> de/by/- <artista>" o usar los hints de Gemini
   const splitMatch = cleaned.match(/^(.+?)\s+(?:de|by|-)\s+(.+)$/i);

@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "mi asistente",
+      "invocationName": "estrella azul",
       "intents": [
         {
           "name": "ChatIntent",
@@ -12,34 +12,61 @@
             }
           ],
           "samples": [
-            "{query}",
+            "oye {query}",
+            "hola {query}",
             "dime {query}",
-            "quiero {query}",
-            "pon {query}",
-            "reproduce {query}",
-            "puedes {query}",
-            "ayúdame con {query}",
+            "cuéntame {query}",
+            "háblame {query}",
             "explícame {query}",
-            "qué es {query}",
-            "cómo {query}"
+            "recomiéndame {query}",
+            "quiero {query}",
+            "necesito {query}",
+            "pon {query}",
+            "ponme {query}",
+            "reproduce {query}",
+            "toca {query}",
+            "escucha {query}",
+            "busca {query}",
+            "puedes {query}",
+            "ayúdame {query}",
+            "qué {query}",
+            "cómo {query}",
+            "quién {query}",
+            "cuál {query}",
+            "cuándo {query}",
+            "dónde {query}",
+            "por qué {query}",
+            "cuánto {query}",
+            "sabes {query}",
+            "crees {query}",
+            "cambia {query}",
+            "sube {query}",
+            "súbele {query}",
+            "baja {query}",
+            "bájale {query}",
+            "enciende {query}",
+            "prende {query}",
+            "apaga {query}",
+            "para {query}",
+            "pausa {query}",
+            "salta {query}",
+            "siguiente {query}",
+            "traduce {query}",
+            "recuérdame {query}",
+            "música {query}",
+            "la canción {query}",
+            "esa canción {query}"
           ]
         },
-        {
-          "name": "AMAZON.CancelIntent",
-          "samples": []
-        },
-        {
-          "name": "AMAZON.HelpIntent",
-          "samples": []
-        },
-        {
-          "name": "AMAZON.StopIntent",
-          "samples": []
-        },
-        {
-          "name": "AMAZON.FallbackIntent",
-          "samples": []
-        }
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.PauseIntent", "samples": [] },
+        { "name": "AMAZON.ResumeIntent", "samples": [] },
+        { "name": "AMAZON.NextIntent", "samples": [] },
+        { "name": "AMAZON.PreviousIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] }
       ],
       "types": []
     }

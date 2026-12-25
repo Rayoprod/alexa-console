@@ -812,7 +812,28 @@ async function playMusicWithFallback(device, providerId, searchPhrase) {
   }
 }
 
-async function executeCommand({ serialNumber, mode = 'auto', text, providerId }) {
+function sendPlayerControl(command, serialNumber = '') {
+  const devices = formatDevices();
+  const config = loadConfig();
+  const targetSerial =
+    serialNumber ||
+    config.lastDeviceSerial ||
+    (devices[0] && devices[0].serialNumber) ||
+    '';
+
+  if (!targetSerial || !alexa) {
+    return Promise.reject(new Error('No se encontró ningún dispositivo Echo conectado.'));
+  }
+
+  return new Promise((resolve, reject) => {
+    alexa.sendCommand(targetSerial, command, (err, res) => {
+      if (err) return reject(err);
+      resolve(res);
+    });
+  });
+}
+
+async function executeCommand({ serialNumber, mode = 'auto', text, providerId, skipAi = false }) {
   const trimmed = typeof text === 'string' ? text.trim() : '';
   const allowedModes = ['auto', 'textCommand', 'speak', 'announcement', 'music'];
   if (!allowedModes.includes(mode)) {
@@ -936,11 +957,27 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
       await sendDeviceText(device, 'speak', chunk);
     }
   } else if (mode === 'music') {
-    // 1) Controles rápidos sin gastar IA (parar / volumen)
-    if (/^(?:para|parar|det[eé]n(?:te|lo)?|stop|pausa|apaga\s+la\s+m[uú]sica)\s*[!.?]*$/i.test(trimmed)) {
+    // 1) Controles rápidos sin gastar IA (parar / pausa / reanudar / siguiente / anterior / volumen)
+    if (/^(?:para|parar|det[eé]n(?:te|lo)?|stop|apaga\s+la\s+m[uú]sica)\s*[!.?]*$/i.test(trimmed)) {
       effectiveMode = 'stop';
       interpretedSummary = 'Reproducción detenida';
       await sendSequenceAsync(targetSerial, 'deviceStop', null);
+    } else if (/^(?:pausa|pausar)\s*[!.?]*$/i.test(trimmed)) {
+      effectiveMode = 'stop';
+      interpretedSummary = 'En pausa';
+      await sendPlayerControl('pause', targetSerial);
+    } else if (/^(?:contin[uú]a|reanuda|reanudar|sigue|resume)\s*[!.?]*$/i.test(trimmed)) {
+      effectiveMode = 'music';
+      interpretedSummary = 'Reanudado';
+      await sendPlayerControl('play', targetSerial);
+    } else if (/^(?:siguiente|salta|saltar|otra\s+canci[oó]n|next)\s*[!.?]*$/i.test(trimmed)) {
+      effectiveMode = 'music';
+      interpretedSummary = 'Siguiente canción';
+      await sendPlayerControl('next', targetSerial);
+    } else if (/^(?:anterior|atr[aá]s|previa|previous)\s*[!.?]*$/i.test(trimmed)) {
+      effectiveMode = 'music';
+      interpretedSummary = 'Canción anterior';
+      await sendPlayerControl('previous', targetSerial);
     } else {
       const volMatch = trimmed.match(/^(?:(?:pon|sube|baja|ajusta)\s+(?:el\s+)?)?volumen\s*(?:a|al|en)?\s*(\d{1,3})\s*%?$/i);
       if (volMatch) {
@@ -954,13 +991,18 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
           .replace(/^(?:reproduce|ponme|pon|escuchar|quiero\s+escuchar|play)\s+/i, '')
           .trim();
 
-        if (selectedProvider === 'APPLE_MUSIC') {
+        if (!skipAi && selectedProvider === 'APPLE_MUSIC') {
           resolvedTrack = await resolveAppleMusicTrack(cleanQuery);
         }
 
         if (resolvedTrack) {
           effectiveText = resolvedTrack.searchPhrase;
           interpretedSummary = `${resolvedTrack.trackName} — ${resolvedTrack.artistName}`;
+          await playMusicWithFallback(device, selectedProvider, effectiveText);
+        } else if (skipAi) {
+          // Venimos de Alexa Skill (ya procesado por Gemini + catálogo): reproducir directo sin volver a llamar a Gemini
+          effectiveText = cleanQuery || trimmed;
+          interpretedSummary = effectiveText;
           await playMusicWithFallback(device, selectedProvider, effectiveText);
         } else {
           // 3) No hubo coincidencia clara en catálogo -> activar Gemini IA automáticamente
@@ -1168,6 +1210,7 @@ app.post('/api/alexa-skill', async (req, res) => {
       loadConfig,
       ensureAlexaConnected,
       executeCommand,
+      sendPlayerControl,
     });
     res.json(response);
   } catch (err) {
