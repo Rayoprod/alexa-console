@@ -113,10 +113,8 @@
             <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
           </button>
 
-          <button id="open-gemini-sheet" class="quota-btn" type="button" aria-haspopup="dialog" title="Gemini IA y cuota diaria">
-            <span class="quota-track" aria-hidden="true">
-              <span class="quota-bar" id="mini-quota-bar"></span>
-            </span>
+          <button id="open-gemini-sheet" class="quota-btn" type="button" aria-haspopup="dialog" title="Configuración de Gemini IA">
+            <span class="ia-dot" id="ia-status-dot" aria-hidden="true"></span>
             <span id="quota-pill-text" class="quota-num">IA</span>
           </button>
         </div>
@@ -249,12 +247,12 @@
     </div>
   </div>
 
-  <!-- Sheet: Gemini IA y Consumo -->
+  <!-- Sheet: Gemini IA -->
   <div id="gemini-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="gemini-sheet-title" aria-hidden="true">
     <div class="sheet">
       <div class="sheet-head">
         <div>
-          <h2 id="gemini-sheet-title" class="sheet-title">Gemini · Cuota diaria</h2>
+          <h2 id="gemini-sheet-title" class="sheet-title">Gemini IA</h2>
           <p id="gemini-status-sub" class="sheet-sub">—</p>
         </div>
         <button type="button" class="icon-btn" data-close-sheet aria-label="Cerrar">
@@ -263,58 +261,32 @@
       </div>
 
       <div class="sheet-body">
-        <div class="quota-overview">
-          <div class="quota-big">
-            <span id="gauge-percent" class="quota-big-num">100%</span>
-            <span class="quota-big-label">disponible hoy</span>
+        <a class="studio-link-card" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer">
+          <div>
+            <span class="studio-link-title">Ver consumo real en Google AI Studio</span>
+            <span class="studio-link-sub">Abre tus límites oficiales (RPM, TPM y RPD)</span>
           </div>
-          <div class="quota-progress">
-            <div class="quota-progress-fill" id="gauge-bar"></div>
-          </div>
-          <div class="stats-row">
-            <div>
-              <span class="stat-k">Usadas</span>
-              <span id="stat-used" class="stat-v">0 / 1000</span>
-            </div>
-            <div>
-              <span class="stat-k">Restantes</span>
-              <span id="stat-remaining" class="stat-v">1000</span>
-            </div>
-            <div>
-              <span class="stat-k">Tokens</span>
-              <span id="stat-tokens" class="stat-v">0</span>
-            </div>
-            <div>
-              <span class="stat-k">Reinicio</span>
-              <span id="stat-reset" class="stat-v">—</span>
-            </div>
-          </div>
-        </div>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>
+        </a>
 
         <div class="hairline"></div>
 
         <div class="field">
           <div class="field-head">
             <label class="label" for="gemini-key-input">API Key</label>
-            <a class="btn-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio ↗</a>
+            <a class="btn-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Obtener clave ↗</a>
           </div>
           <input id="gemini-key-input" class="control" type="password" placeholder="Pega una nueva clave para reemplazarla" autocomplete="off">
           <p id="gemini-key-hint" class="hint">—</p>
         </div>
 
-        <div class="field-two">
-          <div class="field">
-            <label class="label" for="gemini-model-select">Modelo</label>
-            <select id="gemini-model-select" class="control"></select>
-          </div>
-          <div class="field">
-            <label class="label" for="gemini-limit-input">Límite / día</label>
-            <input id="gemini-limit-input" class="control" type="number" min="10" max="100000" step="10" value="1000">
-          </div>
+        <div class="field">
+          <label class="label" for="gemini-model-select">Modelo</label>
+          <select id="gemini-model-select" class="control"></select>
         </div>
 
         <label class="switch-row">
-          <span>Usar Gemini en modo Auto</span>
+          <span>Usar Gemini en la pestaña IA</span>
           <input id="gemini-enabled-toggle" type="checkbox" checked>
         </label>
 
@@ -325,7 +297,7 @@
       </div>
 
       <div class="sheet-foot">
-        <button id="gemini-reset-btn" class="btn-link" type="button">Reiniciar contador</button>
+        <span class="hint">La pestaña Música no consume IA</span>
         <button id="gemini-clear-key-btn" class="btn-link danger" type="button">Eliminar clave</button>
       </div>
     </div>

@@ -83,7 +83,7 @@
   const installPwaBtn = document.getElementById('install-pwa-btn');
   const handsfreeBtn = document.getElementById('handsfree-btn');
   const quickStopBtn = document.getElementById('quick-stop-btn');
-  const miniQuotaBar = document.getElementById('mini-quota-bar');
+  const iaStatusDot = document.getElementById('ia-status-dot');
   const quotaPillText = document.getElementById('quota-pill-text');
 
   const feedStage = document.querySelector('.feed-stage');
@@ -120,20 +120,12 @@
   // Gemini Sheet
   const geminiSheet = document.getElementById('gemini-sheet');
   const geminiStatusSub = document.getElementById('gemini-status-sub');
-  const gaugeBar = document.getElementById('gauge-bar');
-  const gaugePercent = document.getElementById('gauge-percent');
-  const statUsed = document.getElementById('stat-used');
-  const statRemaining = document.getElementById('stat-remaining');
-  const statTokens = document.getElementById('stat-tokens');
-  const statReset = document.getElementById('stat-reset');
   const geminiKeyInput = document.getElementById('gemini-key-input');
   const geminiKeyHint = document.getElementById('gemini-key-hint');
   const geminiModelSelect = document.getElementById('gemini-model-select');
-  const geminiLimitInput = document.getElementById('gemini-limit-input');
   const geminiEnabledToggle = document.getElementById('gemini-enabled-toggle');
   const geminiTestBtn = document.getElementById('gemini-test-btn');
   const geminiSaveBtn = document.getElementById('gemini-save-btn');
-  const geminiResetBtn = document.getElementById('gemini-reset-btn');
   const geminiClearKeyBtn = document.getElementById('gemini-clear-key-btn');
 
   // Captura de instalación PWA
@@ -292,89 +284,17 @@
 
   window.addEventListener('resize', () => requestAnimationFrame(positionUnderline));
 
-  // --- Persistencia local del consumo diario de Gemini (sobrevive a reinicios serverless de Vercel) ---
-  const LOCAL_USAGE_KEY = 'alexa_gemini_usage_v1';
-
-  function getTodayUtc() {
-    return new Date().toISOString().slice(0, 10);
-  }
-
-  function readLocalUsage() {
-    const today = getTodayUtc();
-    try {
-      const saved = JSON.parse(localStorage.getItem(LOCAL_USAGE_KEY) || 'null');
-      if (saved && saved.date === today) {
-        return {
-          date: today,
-          requestsToday: Number(saved.requestsToday) || 0,
-          totalTokensToday: Number(saved.totalTokensToday) || 0,
-        };
-      }
-    } catch {}
-    return { date: today, requestsToday: 0, totalTokensToday: 0 };
-  }
-
-  function writeLocalUsage(data) {
-    try {
-      localStorage.setItem(LOCAL_USAGE_KEY, JSON.stringify(data));
-    } catch {}
-  }
-
-  function bumpLocalUsage(tokens = 0) {
-    const u = readLocalUsage();
-    u.requestsToday += 1;
-    u.totalTokensToday += Number(tokens) || 0;
-    writeLocalUsage(u);
-    return u;
-  }
-
-  function resetLocalUsage() {
-    writeLocalUsage({ date: getTodayUtc(), requestsToday: 0, totalTokensToday: 0 });
-  }
-
-  // --- Gemini & Consumo ---
-  function applyBarState(el, pct, active) {
-    const clamped = Math.max(0, Math.min(100, pct));
-    el.style.width = `${active ? clamped : 0}%`;
-    el.classList.remove('is-muted', 'is-warn', 'is-danger');
-    if (!active) el.classList.add('is-muted');
-    else if (clamped <= 10) el.classList.add('is-danger');
-    else if (clamped <= 25) el.classList.add('is-warn');
-  }
-
+  // --- Gemini IA ---
   function renderGemini(g) {
     if (!g) return;
     geminiState = g;
-    const serverU = g.usage || {};
-    const localU = readLocalUsage();
-    const dailyLimit = Math.max(1, Number(serverU.dailyLimit ?? g.dailyLimit) || 1000);
-    const requestsToday = Math.max(Number(serverU.requestsToday) || 0, localU.requestsToday);
-    const totalTokensToday = Math.max(Number(serverU.totalTokensToday) || 0, localU.totalTokensToday);
-
-    // Sincronizar hacia localStorage si el servidor tiene un valor mayor
-    if (requestsToday !== localU.requestsToday || totalTokensToday !== localU.totalTokensToday) {
-      writeLocalUsage({ date: getTodayUtc(), requestsToday, totalTokensToday });
-    }
-
-    const requestsRemaining = Math.max(0, dailyLimit - requestsToday);
-    const usedPercent = Math.min(100, Math.round((requestsToday / dailyLimit) * 1000) / 10);
-    const pct = Math.max(0, Math.round((100 - usedPercent) * 10) / 10);
     const active = Boolean(g.hasApiKey && g.enabled);
-    const pctLabel = Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`;
 
-    applyBarState(miniQuotaBar, pct, active);
-    quotaPillText.textContent = active ? pctLabel : 'IA';
-
-    applyBarState(gaugeBar, pct, active);
-    gaugePercent.textContent = active ? pctLabel : '—';
+    iaStatusDot.classList.toggle('is-active', active);
+    quotaPillText.textContent = 'IA';
     geminiStatusSub.textContent = active
-      ? `${serverU.modelLabel || g.model}${serverU.rateLimited ? ' · Límite/min alcanzado' : ''}`
+      ? `Activo · ${g.usage?.modelLabel || g.model}`
       : 'Sin clave activa · usando intérprete local';
-
-    statUsed.textContent = `${requestsToday}/${dailyLimit}`;
-    statRemaining.textContent = `${requestsRemaining}`;
-    statTokens.textContent = new Intl.NumberFormat('es').format(totalTokensToday);
-    statReset.textContent = serverU.resetIn || '—';
 
     if (g.models && geminiModelSelect.options.length === 0) {
       Object.values(g.models).forEach((m) => {
@@ -385,7 +305,6 @@
       });
     }
     geminiModelSelect.value = g.model || 'gemini-3.5-flash-lite';
-    geminiLimitInput.value = g.dailyLimit || 1000;
     geminiEnabledToggle.checked = g.enabled !== false;
     geminiKeyHint.textContent = g.hasApiKey
       ? `Clave guardada (${g.maskedKey}). Déjalo vacío para mantenerla.`
@@ -463,9 +382,6 @@
     try {
       const data = await api('/api/status');
       if (data.regions) populateRegions(data.regions, data.region);
-      if (data.entry && data.entry.usedGemini) {
-        bumpLocalUsage(data.entry.geminiTokensUsed || 0);
-      }
       if (data.gemini) renderGemini(data.gemini);
 
       if (data.status === 'connected') {
@@ -695,9 +611,6 @@
         }),
       });
 
-      if (data.entry && data.entry.usedGemini) {
-        bumpLocalUsage(data.entry.geminiTokensUsed || 0);
-      }
       if (data.gemini) renderGemini(data.gemini);
       const hero = messagesEl.querySelector('.echo-hero');
       if (hero) hero.remove();
@@ -810,11 +723,6 @@
     await refreshStatus();
   });
 
-  geminiModelSelect.addEventListener('change', () => {
-    const model = geminiState?.models?.[geminiModelSelect.value];
-    if (model) geminiLimitInput.value = model.defaultDailyLimit;
-  });
-
   geminiSaveBtn.addEventListener('click', async () => {
     try {
       const data = await api('/api/gemini/config', {
@@ -822,7 +730,6 @@
         body: JSON.stringify({
           apiKey: geminiKeyInput.value.trim() || undefined,
           model: geminiModelSelect.value,
-          dailyLimit: Number(geminiLimitInput.value),
           enabled: geminiEnabledToggle.checked,
         }),
       });
@@ -842,7 +749,6 @@
         method: 'POST',
         body: JSON.stringify({
           model: geminiModelSelect.value,
-          dailyLimit: Number(geminiLimitInput.value),
           enabled: geminiEnabledToggle.checked,
         }),
       });
@@ -862,13 +768,6 @@
       geminiTestBtn.disabled = false;
       geminiTestBtn.textContent = 'Probar y guardar';
     }
-  });
-
-  geminiResetBtn.addEventListener('click', async () => {
-    resetLocalUsage();
-    const data = await api('/api/gemini/reset-usage', { method: 'POST' });
-    renderGemini(data.gemini);
-    showToast('Contador reiniciado');
   });
 
   geminiClearKeyBtn.addEventListener('click', async () => {

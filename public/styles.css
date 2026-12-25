@@ -468,26 +468,55 @@ input, textarea, select {
   color: var(--text);
 }
 
-.quota-track {
-  width: 28px;
-  height: 3px;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.1);
-  overflow: hidden;
+.ia-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
 }
 
-.quota-bar {
-  display: block;
-  height: 100%;
-  width: 100%;
+.ia-dot.is-active {
   background: var(--alexa);
-  border-radius: 99px;
-  transition: width 0.6s var(--ease-out), background 0.3s ease;
+  box-shadow: 0 0 8px rgba(0, 202, 255, 0.6);
 }
 
-.quota-bar.is-muted { background: var(--text-3); }
-.quota-bar.is-warn { background: var(--warn); }
-.quota-bar.is-danger { background: var(--danger); }
+.studio-link-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.14s var(--ease-out);
+}
+
+.studio-link-card:hover {
+  border-color: rgba(0, 202, 255, 0.45);
+  background: #141b25;
+}
+
+.studio-link-card:active {
+  transform: scale(0.985);
+}
+
+.studio-link-title {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.studio-link-sub {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--text-2);
+  margin-top: 2px;
+}
 
 /* ---------- Feed cronológico + Anillo Echo ---------- */
 .feed-stage {
