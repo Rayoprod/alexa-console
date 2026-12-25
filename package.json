@@ -1,0 +1,21 @@
+{
+  "name": "alexa-chat",
+  "version": "1.0.0",
+  "description": "Herramienta web local para enviar comandos de texto y TTS a dispositivos Amazon Echo / Alexa",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "alexa",
+    "echo-dot",
+    "tts",
+    "text-command"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@google/genai": "^2.32.0",
+    "alexa-remote2": "^8.2.1",
+    "express": "^5.1.0"
+  }
+}

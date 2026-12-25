@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Alexa</title>
+
+  <!-- PWA & Apple Web App -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#06080b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Alexa">
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Vista de bloqueo por contraseña (Vercel / acceso remoto) -->
+  <main id="lock-view" class="view auth-view" hidden>
+    <section class="auth-panel" aria-labelledby="lock-title">
+      <div class="alexa-emblem" aria-hidden="true">
+        <img src="/icons/icon.svg" alt="" width="56" height="56">
+      </div>
+      <h1 id="lock-title" class="auth-title">Alexa</h1>
+      <p class="auth-subtitle">Acceso protegido</p>
+
+      <form id="lock-form" class="stack">
+        <div class="field">
+          <label class="label" for="lock-password-input">Contraseña</label>
+          <input id="lock-password-input" class="control" type="password" placeholder="Ingresa tu contraseña" autocomplete="current-password" required>
+        </div>
+        <button id="unlock-btn" class="btn btn-cyan btn-full" type="submit">
+          Desbloquear
+        </button>
+      </form>
+      <div id="lock-error" class="alert-error" role="alert" hidden></div>
+    </section>
+  </main>
+
+  <!-- Vista de autenticación -->
+  <main id="auth-view" class="view auth-view" hidden>
+    <section class="auth-panel" aria-labelledby="auth-title">
+      <div class="alexa-emblem" aria-hidden="true">
+        <img src="/icons/icon.svg" alt="" width="56" height="56">
+      </div>
+      <h1 id="auth-title" class="auth-title">Alexa</h1>
+      <p class="auth-subtitle">Consola local para tu Amazon Echo Dot</p>
+
+      <div id="auth-step-config" class="stack">
+        <div class="field">
+          <label class="label" for="region-select">Región de Amazon</label>
+          <select id="region-select" class="control"></select>
+        </div>
+        <button id="connect-btn" class="btn btn-cyan btn-full" type="button">
+          Conectar cuenta
+        </button>
+        <p class="hint">Tu sesión se guarda solo en este dispositivo.</p>
+      </div>
+
+      <div id="auth-step-connecting" class="stack stack-center" hidden>
+        <div class="echo-spinner" aria-hidden="true"></div>
+        <p class="hint">Conectando con tu Echo…</p>
+      </div>
+
+      <div id="auth-step-login" class="stack" hidden>
+        <div class="auth-box">
+          <p class="auth-box-title">Inicia sesión en Amazon</p>
+          <p class="auth-box-desc">Completa el acceso en la pestaña que se abrirá y vuelve aquí. La app se conectará sola.</p>
+          <a id="proxy-link" class="btn btn-cyan btn-full" href="#" target="_blank" rel="noopener noreferrer">
+            Abrir inicio de sesión
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>
+          </a>
+        </div>
+        <div class="waiting-line">
+          <span class="cyan-dot pulse" aria-hidden="true"></span>
+          <span>Esperando confirmación…</span>
+        </div>
+        <button id="cancel-login-btn" class="btn-link" type="button">Cambiar región</button>
+      </div>
+
+      <div id="auth-error" class="alert-error" role="alert" hidden></div>
+    </section>
+  </main>
+
+  <!-- Consola principal -->
+  <div id="app-view" class="view console-shell" hidden>
+    <header class="header">
+      <div class="header-inner">
+        <button id="open-device-sheet" class="brand-btn" type="button" aria-haspopup="dialog">
+          <img class="brand-logo" src="/icons/icon.svg" alt="Alexa" width="24" height="24">
+          <span id="active-device-title" class="brand-name">Echo Dot</span>
+          <span id="device-status-dot" class="status-dot" aria-hidden="true"></span>
+          <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+
+        <div class="header-right">
+          <button id="install-pwa-btn" class="header-action" type="button" hidden>
+            Instalar
+          </button>
+
+          <button id="quick-stop-btn" class="icon-btn" type="button" title="Detener reproducción" aria-label="Detener reproducción">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+          </button>
+
+          <button id="open-gemini-sheet" class="quota-btn" type="button" aria-haspopup="dialog" title="Gemini IA y cuota diaria">
+            <span class="quota-track" aria-hidden="true">
+              <span class="quota-bar" id="mini-quota-bar"></span>
+            </span>
+            <span id="quota-pill-text" class="quota-num">IA</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="feed-stage">
+      <div class="feed-container" id="messages" aria-live="polite" aria-label="Actividad de Alexa">
+        <!-- Estado vacío (anillo Echo) o historial cronológico -->
+      </div>
+    </main>
+
+    <footer class="command-dock" id="command-dock">
+      <div class="tx-line" id="tx-line" aria-hidden="true"></div>
+      <div class="dock-inner">
+        <div class="tab-bar">
+          <div class="tabs" id="mode-tabs" role="tablist" aria-label="Modo">
+            <div class="tab-underline" id="tab-underline" aria-hidden="true"></div>
+            <button type="button" role="tab" class="tab active" data-mode="auto" aria-selected="true">Auto</button>
+            <button type="button" role="tab" class="tab" data-mode="music" aria-selected="false">Música</button>
+            <button type="button" role="tab" class="tab" data-mode="speak" aria-selected="false">Hablar</button>
+            <button type="button" role="tab" class="tab" data-mode="announcement" aria-selected="false">Anuncio</button>
+            <button type="button" role="tab" class="tab" data-mode="textCommand" aria-selected="false">Comando</button>
+          </div>
+
+          <div class="tab-meta">
+            <select id="provider-select" class="inline-select" aria-label="Proveedor de música" hidden></select>
+            <span id="char-counter" class="char-counter" aria-live="off"></span>
+          </div>
+        </div>
+
+        <form id="chat-form" class="prompt-row">
+          <span class="prompt-mark" id="prompt-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </span>
+          <textarea
+            id="message-input"
+            class="prompt-input"
+            rows="1"
+            placeholder="Escribe una orden para tu Echo…"
+            autocomplete="off"
+          ></textarea>
+          <button id="send-btn" class="return-btn" type="submit" aria-label="Enviar">
+            <span>↵</span>
+          </button>
+        </form>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Sheet: Dispositivo -->
+  <div id="device-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="device-sheet-title" aria-hidden="true">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div>
+          <h2 id="device-sheet-title" class="sheet-title">Dispositivo Echo</h2>
+          <p id="device-meta" class="sheet-sub">—</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-sheet aria-label="Cerrar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="field">
+          <div class="field-head">
+            <label class="label" for="device-select">Dispositivo activo</label>
+            <button id="refresh-devices-btn" class="btn-link" type="button">Actualizar</button>
+          </div>
+          <select id="device-select" class="control"></select>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label class="label" for="volume-slider">Volumen</label>
+            <span id="volume-value" class="mono">50%</span>
+          </div>
+          <input id="volume-slider" class="range" type="range" min="0" max="100" step="5" value="50">
+        </div>
+
+        <div class="btn-grid">
+          <button id="stop-btn" class="btn btn-muted" type="button">Detener audio</button>
+          <button id="clear-history-btn" class="btn btn-muted" type="button">Limpiar registro</button>
+        </div>
+      </div>
+
+      <div class="sheet-foot">
+        <span id="region-badge" class="hint">amazon.com</span>
+        <button id="logout-btn" class="btn-link danger" type="button">Cerrar sesión</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sheet: Gemini IA y Consumo -->
+  <div id="gemini-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="gemini-sheet-title" aria-hidden="true">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div>
+          <h2 id="gemini-sheet-title" class="sheet-title">Gemini · Cuota diaria</h2>
+          <p id="gemini-status-sub" class="sheet-sub">—</p>
+        </div>
+        <button type="button" class="icon-btn" data-close-sheet aria-label="Cerrar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="quota-overview">
+          <div class="quota-big">
+            <span id="gauge-percent" class="quota-big-num">100%</span>
+            <span class="quota-big-label">disponible hoy</span>
+          </div>
+          <div class="quota-progress">
+            <div class="quota-progress-fill" id="gauge-bar"></div>
+          </div>
+          <div class="stats-row">
+            <div>
+              <span class="stat-k">Usadas</span>
+              <span id="stat-used" class="stat-v">0 / 1000</span>
+            </div>
+            <div>
+              <span class="stat-k">Restantes</span>
+              <span id="stat-remaining" class="stat-v">1000</span>
+            </div>
+            <div>
+              <span class="stat-k">Tokens</span>
+              <span id="stat-tokens" class="stat-v">0</span>
+            </div>
+            <div>
+              <span class="stat-k">Reinicio</span>
+              <span id="stat-reset" class="stat-v">—</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hairline"></div>
+
+        <div class="field">
+          <div class="field-head">
+            <label class="label" for="gemini-key-input">API Key</label>
+            <a class="btn-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio ↗</a>
+          </div>
+          <input id="gemini-key-input" class="control" type="password" placeholder="Pega una nueva clave para reemplazarla" autocomplete="off">
+          <p id="gemini-key-hint" class="hint">—</p>
+        </div>
+
+        <div class="field-two">
+          <div class="field">
+            <label class="label" for="gemini-model-select">Modelo</label>
+            <select id="gemini-model-select" class="control"></select>
+          </div>
+          <div class="field">
+            <label class="label" for="gemini-limit-input">Límite / día</label>
+            <input id="gemini-limit-input" class="control" type="number" min="10" max="100000" step="10" value="1000">
+          </div>
+        </div>
+
+        <label class="switch-row">
+          <span>Usar Gemini en modo Auto</span>
+          <input id="gemini-enabled-toggle" type="checkbox" checked>
+        </label>
+
+        <div class="btn-grid">
+          <button id="gemini-test-btn" class="btn btn-cyan" type="button">Probar y guardar</button>
+          <button id="gemini-save-btn" class="btn btn-muted" type="button">Guardar</button>
+        </div>
+      </div>
+
+      <div class="sheet-foot">
+        <button id="gemini-reset-btn" class="btn-link" type="button">Reiniciar contador</button>
+        <button id="gemini-clear-key-btn" class="btn-link danger" type="button">Eliminar clave</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
