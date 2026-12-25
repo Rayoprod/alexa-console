@@ -83,28 +83,29 @@ function buildAlexaResponse({ speech, reprompt = null, shouldEndSession = false,
   };
 }
 
-async function askGeminiForSkill(userText, history, geminiConfig) {
+async function askGeminiForSkill(userText, history, geminiConfig, reqStart = Date.now()) {
   const apiKey = (geminiConfig?.apiKey || process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
     return null;
   }
 
   const model = geminiConfig?.model || 'gemini-3.5-flash-lite';
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 4200 } });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 4500 } });
 
   const recentHistory = Array.isArray(history) ? history.slice(-6) : [];
   const contextLines = recentHistory
     .map((h) => `${h.role === 'user' ? 'Usuario' : 'Asistente'}: ${h.text}`)
     .join('\n');
 
-  let webContext = '';
-  if (shouldSearchWeb(userText, { isMusicFallback: true })) {
-    webContext = await searchWebContext(userText, { timeoutMs: 1400 });
+  // Solo buscar en Tavily si realmente pide algo reciente/viral/película/noticias (ahorra ~1.4s en preguntas generales)
+  let web = { text: '', answer: '' };
+  if (shouldSearchWeb(userText, { isMusicFallback: false })) {
+    web = await searchWebContext(userText, { timeoutMs: 1200 });
   }
 
   const promptParts = [];
   if (contextLines) promptParts.push(`Historial reciente:\n${contextLines}`);
-  if (webContext) promptParts.push(`Información actualizada de internet:\n${webContext}`);
+  if (web.text) promptParts.push(`Información actualizada de internet:\n${web.text}`);
   promptParts.push(`Usuario ahora: ${userText}`);
   const prompt = promptParts.join('\n\n');
 
@@ -133,15 +134,27 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
     },
   });
 
-  // Límite estricto de 5.2s para nunca exceder el timeout de 8s de Alexa
+  // Presupuesto dinámico estricto: siempre responder en < 5.6s totales (muy por debajo del límite de 8s de Alexa)
+  const remainingBudget = Math.max(2400, 5600 - (Date.now() - reqStart));
   const timeoutPromise = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('Gemini timeout')), 5200)
+    setTimeout(() => reject(new Error('Gemini timeout')), remainingBudget)
   );
 
-  const interaction = await Promise.race([callPromise, timeoutPromise]);
-  const raw = (interaction?.output_text || '').trim();
-  if (!raw) return null;
-  return parseJsonLoose(raw);
+  try {
+    const interaction = await Promise.race([callPromise, timeoutPromise]);
+    const raw = (interaction?.output_text || '').trim();
+    if (!raw) return null;
+    return parseJsonLoose(raw);
+  } catch (err) {
+    // Si Gemini tardó demasiado pero Tavily ya trajo una respuesta web directa, usarla en lugar de fallar
+    if (web.answer) {
+      return {
+        action: 'none',
+        reply: web.answer.slice(0, 320),
+      };
+    }
+    throw err;
+  }
 }
 
 async function localFallbackIntent(query) {
@@ -263,6 +276,7 @@ async function handleAlexaSkillRequest(body, deps) {
       });
     }
 
+    const reqStart = Date.now();
     const config = loadConfig();
 
     // Atajos instantáneos (0 ms, sin gastar cuota de Gemini ni riesgo de timeout)
@@ -290,7 +304,7 @@ async function handleAlexaSkillRequest(body, deps) {
 
     if (!ai) {
       try {
-        ai = await askGeminiForSkill(query, history, config.gemini);
+        ai = await askGeminiForSkill(query, history, config.gemini, reqStart);
       } catch (err) {
         console.warn('[Alexa Skill] Gemini falló o expiró tiempo:', err?.message || err);
         ai = {

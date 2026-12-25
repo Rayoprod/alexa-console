@@ -33,10 +33,10 @@ function shouldSearchWeb(text, { isMusicFallback = false } = {}) {
 
 async function searchWebContext(query, options = {}) {
   const apiKey = getTavilyKey();
-  if (!apiKey) return '';
+  if (!apiKey) return { text: '', answer: '' };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs || 3200);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs || 1400);
 
   try {
     const res = await fetch('https://api.tavily.com/search', {
@@ -52,13 +52,12 @@ async function searchWebContext(query, options = {}) {
       }),
     });
 
-    if (!res.ok) return '';
+    if (!res.ok) return { text: '', answer: '' };
     const data = await res.json();
 
+    const answer = data.answer ? String(data.answer).trim() : '';
     const parts = [];
-    if (data.answer) {
-      parts.push(String(data.answer).trim());
-    }
+    if (answer) parts.push(answer);
     if (Array.isArray(data.results)) {
       for (const r of data.results.slice(0, 2)) {
         const title = String(r.title || '').trim();
@@ -69,9 +68,12 @@ async function searchWebContext(query, options = {}) {
       }
     }
 
-    return parts.join('\n').slice(0, 500);
+    return {
+      text: parts.join('\n').slice(0, 480),
+      answer,
+    };
   } catch {
-    return '';
+    return { text: '', answer: '' };
   } finally {
     clearTimeout(timer);
   }

@@ -205,7 +205,8 @@ async function interpretWithGemini(userText, geminiConfig, context = {}) {
 
   let webContext = '';
   if (shouldSearchWeb(userText, { isMusicFallback: true })) {
-    webContext = await searchWebContext(userText);
+    const web = await searchWebContext(userText, { timeoutMs: 2200 });
+    webContext = web.text || '';
   }
 
   const inputPayload = webContext
