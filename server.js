@@ -975,9 +975,16 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
                   await sendDeviceText(device, 'textCommand', effectiveText);
                 } else {
                   selectedProvider = aiIntent.providerId || selectedProvider;
-                  effectiveText = aiIntent.text || cleanQuery;
+                  effectiveText =
+                    aiIntent.text ||
+                    (aiIntent.songTitle
+                      ? `${aiIntent.songTitle}${aiIntent.artistName ? ` de ${aiIntent.artistName}` : ''}`
+                      : cleanQuery);
                   if (selectedProvider === 'APPLE_MUSIC') {
-                    const aiCatalog = await resolveAppleMusicTrack(effectiveText);
+                    const aiCatalog = await resolveAppleMusicTrack(effectiveText, {
+                      songTitle: aiIntent.songTitle,
+                      artistName: aiIntent.artistName,
+                    });
                     if (aiCatalog) {
                       resolvedTrack = aiCatalog;
                       effectiveText = aiCatalog.searchPhrase;

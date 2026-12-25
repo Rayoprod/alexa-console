@@ -19,6 +19,14 @@ const SKILL_SCHEMA = {
       type: 'string',
       description: 'Solo cuando action="music": "Título Exacto de Artista" o género limpio.',
     },
+    songTitle: {
+      type: 'string',
+      description: 'Solo cuando action="music" y deduces una canción específica: título oficial exacto.',
+    },
+    artistName: {
+      type: 'string',
+      description: 'Solo cuando action="music" y deduces un artista específico: nombre oficial exacto.',
+    },
     volume: {
       type: 'number',
       description: 'Solo cuando action="volume": número entre 0 y 100.',
@@ -85,7 +93,7 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
     'Hablas como una persona real y cercana, nunca robótico. Tus respuestas se leen en voz alta, así que sé claro, directo y breve (1 a 3 frases).',
     'Reglas:',
     '- Nunca uses markdown, asteriscos, listas con guiones ni emojis.',
-    '- Si el usuario pide poner una canción, artista o ambiente musical (ej. "pon algo tranquilo", "reproduce navidark de jean paul medroa"), usa action="music", pon en musicQuery el título exacto y artista si lo conoces (o el género), y en reply di algo breve como "Claro, te pongo Navidarks de Jean Paul Medroa".',
+    '- Si el usuario pide poner una canción, artista, letra parcial, película o ambiente musical (aunque Alexa haya transcrito mal la pronunciación en inglés o español, ej. "blaindin laits" -> "Blinding Lights", "navidark" -> "Navidarks"), analiza cuidadosamente y deduce la canción más probable: usa action="music", llena songTitle, artistName y musicQuery="Título de Artista", y en reply di algo breve como "Claro, te pongo Blinding Lights de The Weeknd".',
     '- Si pide cambiar el volumen, usa action="volume" con volume (0-100) y confirma brevemente en reply.',
     '- Si pide detener o pausar la música, usa action="stop".',
     '- Si se despide ("gracias", "chao", "eso es todo", "adiós"), usa action="end" y despídete con naturalidad.',
@@ -185,9 +193,12 @@ async function handleAlexaSkillRequest(body, deps) {
       ].slice(-6);
 
       // Si Gemini detectó música, volumen o detener, lo ejecutamos en el Echo Dot
-      if (ai.action === 'music' && ai.musicQuery) {
-        let finalQuery = ai.musicQuery;
-        const catalog = await resolveAppleMusicTrack(ai.musicQuery);
+      if (ai.action === 'music' && (ai.musicQuery || ai.songTitle)) {
+        let finalQuery = ai.musicQuery || `${ai.songTitle}${ai.artistName ? ` de ${ai.artistName}` : ''}`;
+        const catalog = await resolveAppleMusicTrack(finalQuery, {
+          songTitle: ai.songTitle,
+          artistName: ai.artistName,
+        });
         if (catalog) finalQuery = catalog.searchPhrase;
 
         try {

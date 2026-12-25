@@ -35,7 +35,15 @@ const INTENT_SCHEMA = {
     text: {
       type: 'string',
       description:
-        'Para music: "Canción de Artista" o frase limpia sin verbos como "reproduce". Para speak/announcement: el mensaje exacto a decir. Para textCommand: comando natural limpio en español para Alexa.',
+        'Para music: "Título Exacto de Artista" o frase limpia sin verbos como "reproduce". Para speak/announcement: el mensaje exacto a decir. Para textCommand: comando natural limpio en español para Alexa.',
+    },
+    songTitle: {
+      type: 'string',
+      description: 'Solo cuando action="music" y deduces una canción específica: el título oficial exacto de la canción.',
+    },
+    artistName: {
+      type: 'string',
+      description: 'Solo cuando action="music" y deduces un artista específico: el nombre oficial exacto del artista.',
     },
     providerId: {
       type: 'string',
@@ -195,16 +203,17 @@ async function interpretWithGemini(userText, geminiConfig, context = {}) {
   const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 7000 } });
 
   const systemInstruction = [
-    'Eres un experto musical conectado a un Amazon Echo Dot con Apple Music.',
-    'El usuario escribe el nombre de una canción, artista, letra aproximada, estado de ánimo o un control de reproducción (volumen/detener).',
+    'Eres un experto musical y detective de canciones conectado a un Amazon Echo Dot con Apple Music.',
+    'El usuario escribe o dicta el nombre de una canción (muchas veces mal escrito, mal pronunciado o transcrito fonéticamente al español por Alexa), una letra parcial, una película/serie, una descripción vaga, un estado de ánimo, o un control de reproducción (volumen/detener).',
     `El proveedor musical por defecto es ${defaultProvider}.`,
     'Reglas:',
-    '- Si el usuario busca una canción (aunque tenga errores de ortografía, solo recuerde una frase o la describa), identifica el título EXACTO y el artista real y devuelve action="music" con text="Título Exacto de Artista".',
-    '- Si pide un género, artista o ambiente (ej. "algo tranquilo para trabajar", "rock peruano"), devuelve action="music" con una frase limpia y corta en text.',
+    '- Analiza SIEMPRE posibles errores fonéticos de dictado en español (ej. "blaindin laits de de wiken" -> songTitle="Blinding Lights", artistName="The Weeknd"; "bohemian rapsodi" -> "Bohemian Rhapsody", "Queen"; "navidark de jean paul medria" -> "Navidarks", "Jean Paul Medroa").',
+    '- Si el usuario describe una canción por su letra, película, serie o estilo (ej. "la de queen que dice mama just killed a man"), deduce la canción exacta y llena songTitle, artistName y text="Título de Artista".',
+    '- Si pide un género, artista o ambiente (ej. "algo tranquilo para trabajar", "rock peruano"), usa action="music" con una frase limpia y corta en text (sin songTitle).',
     '- Si pide subir/bajar/cambiar el volumen, devuelve action="volume" con volume (0-100).',
     '- Si pide parar/detener/pausar/silenciar la música, devuelve action="stop".',
     '- Solo si claramente NO es música ni audio (ej. clima, alarma, luz), usa action="textCommand".',
-    '- En explanation escribe algo ultra corto (ej. "Navidarks — Jean Paul Medroa" o "Música relajante").',
+    '- En explanation escribe algo ultra corto (ej. "Blinding Lights — The Weeknd" o "Música relajante").',
     'Responde únicamente JSON válido siguiendo el esquema.',
   ].join('\n');
 

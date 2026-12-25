@@ -61,25 +61,30 @@ async function searchItunes(term, limit = 10) {
   }
 }
 
-async function resolveAppleMusicTrack(rawQuery) {
-  const cleaned = rawQuery
+async function resolveAppleMusicTrack(rawQuery, hints = {}) {
+  const hintSong = typeof hints.songTitle === 'string' ? hints.songTitle.trim() : '';
+  const hintArtist = typeof hints.artistName === 'string' ? hints.artistName.trim() : '';
+
+  const cleaned = String(rawQuery || '')
     .replace(/^(?:la\s+canci[oó]n|el\s+tema|la\s+rola|el\s+track|m[uú]sica\s+de)\s+/i, '')
     .trim();
 
-  if (!cleaned) return null;
+  if (!cleaned && !hintSong) return null;
 
-  // Detectar formato "<canción> de/by/- <artista>"
+  // Detectar formato "<canción> de/by/- <artista>" o usar los hints de Gemini
   const splitMatch = cleaned.match(/^(.+?)\s+(?:de|by|-)\s+(.+)$/i);
+  const songPart = hintSong || (splitMatch ? splitMatch[1].trim() : '');
+  const artistPart = hintArtist || (splitMatch ? splitMatch[2].trim() : '');
 
-  if (splitMatch) {
-    const [, songPart, artistPart] = splitMatch;
-    const [combinedResults, artistResults] = await Promise.all([
+  if (songPart && artistPart) {
+    const [combinedResults, artistResults, songResults] = await Promise.all([
       searchItunes(`${songPart} ${artistPart}`, 10),
       searchItunes(artistPart, 50),
+      searchItunes(songPart, 10),
     ]);
 
     const seen = new Set();
-    const candidates = [...combinedResults, ...artistResults].filter((r) => {
+    const candidates = [...combinedResults, ...artistResults, ...songResults].filter((r) => {
       const key = `${r.trackId || ''}|${r.trackName}|${r.artistName}`;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -95,7 +100,7 @@ async function resolveAppleMusicTrack(rawQuery) {
       const sArtist = similarity(artistPart, item.artistName);
       const score = sTrack * 0.62 + sArtist * 0.38;
 
-      if (sTrack >= 0.65 && sArtist >= 0.55 && score > bestScore) {
+      if (sTrack >= 0.6 && sArtist >= 0.5 && score > bestScore) {
         bestScore = score;
         best = item;
       }
@@ -113,17 +118,19 @@ async function resolveAppleMusicTrack(rawQuery) {
   }
 
   // Sin separador "de/by": búsqueda general con alta exigencia para no distorsionar géneros ("música relajante")
-  const results = await searchItunes(cleaned, 10);
-  const normQuery = normalize(cleaned);
+  const searchTerm = songPart || cleaned;
+  const results = await searchItunes(searchTerm, 10);
+  const normQuery = normalize(searchTerm);
   let best = null;
   let bestScore = 0;
 
   for (const item of results) {
     if (!item.trackName || !item.artistName) continue;
+    const trackClean = item.trackName.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
     const combined = `${item.trackName} ${item.artistName}`;
     const sCombined = similarity(normQuery, combined);
-    const sTrack = similarity(normQuery, item.trackName);
-    const score = Math.max(sCombined, sTrack * 0.92);
+    const sTrack = Math.max(similarity(normQuery, item.trackName), similarity(normQuery, trackClean));
+    const score = Math.max(sCombined, sTrack * 0.94);
     if (score > bestScore) {
       bestScore = score;
       best = item;
