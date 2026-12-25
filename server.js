@@ -836,6 +836,7 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
   let interpretedSummary = null;
   let resolvedTrack = null;
   let usedGemini = false;
+  let geminiTokensUsed = 0;
 
   if (mode === 'auto') {
     let intent = null;
@@ -848,6 +849,7 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
         });
         if (aiIntent && aiIntent.action) {
           usedGemini = true;
+          geminiTokensUsed = Number(aiIntent.tokensUsed) || 0;
           intent = {
             action: aiIntent.action,
             text: aiIntent.text || trimmed,
@@ -943,6 +945,7 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
     mode: effectiveMode,
     requestedMode: mode,
     usedGemini,
+    ...(geminiTokensUsed ? { geminiTokensUsed } : {}),
     ...(effectiveMode === 'music' ? { providerId: selectedProvider } : {}),
     ...(interpretedSummary ? { interpretedSummary } : {}),
     ...(resolvedTrack ? { resolvedTrack } : {}),
