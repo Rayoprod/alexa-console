@@ -471,10 +471,10 @@
     messagesEl.innerHTML = `
       <div class="echo-hero">
         <div class="echo-hardware-ring" aria-hidden="true">
-          <img src="/icons/icon.svg" alt="" width="44" height="44" style="border-radius:10px;opacity:0.9">
+          <img src="/icons/icon.svg" alt="" width="72" height="72" style="display:block">
         </div>
-        <h2 class="echo-hero-name">${dev ? dev.name : 'Echo Dot'}</h2>
-        <p class="echo-hero-sub">${dev ? (dev.online ? `En línea · ${dev.locale || ''}` : 'Desconectado') : 'Listo para recibir órdenes'}</p>
+        <h2 class="echo-hero-name">${dev ? dev.name : 'Alexa'}</h2>
+        <p class="echo-hero-sub">${dev && dev.online ? 'Lista para escuchar' : 'Desconectado'}</p>
       </div>
     `;
   }
@@ -482,10 +482,6 @@
   function createLogRow(entry) {
     const row = document.createElement('article');
     row.className = 'log-row';
-
-    const time = document.createElement('time');
-    time.className = 'log-time';
-    time.textContent = formatTime(entry.timestamp);
 
     const main = document.createElement('div');
     main.className = 'log-main';
@@ -503,27 +499,8 @@
     } else if (entry.interpretedSummary) {
       const det = document.createElement('p');
       det.className = 'log-detail';
-      const dot = document.createElement('span');
-      dot.className = `log-detail-dot${entry.usedGemini ? ' is-alexa' : ''}`;
-      const span = document.createElement('span');
-      span.textContent = entry.interpretedSummary;
-      det.append(dot, span);
+      det.textContent = entry.interpretedSummary;
       main.appendChild(det);
-    }
-
-    const right = document.createElement('div');
-    right.className = 'log-right';
-
-    const badge = document.createElement('span');
-    badge.className = 'log-badge';
-    badge.textContent = MODE_META[entry.mode]?.label || entry.mode;
-    right.appendChild(badge);
-
-    if (entry.durationMs) {
-      const ms = document.createElement('span');
-      ms.className = 'log-ms';
-      ms.textContent = `${entry.durationMs}ms`;
-      right.appendChild(ms);
     }
 
     const replay = document.createElement('button');
@@ -531,13 +508,12 @@
     replay.className = 'replay-btn';
     replay.title = 'Reenviar';
     replay.setAttribute('aria-label', 'Reenviar');
-    replay.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
+    replay.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
     replay.addEventListener('click', () => {
       sendMessage(entry.text, entry.requestedMode || entry.mode, entry.providerId || null);
     });
-    right.appendChild(replay);
 
-    row.append(time, main, right);
+    row.append(main, replay);
     return row;
   }
 

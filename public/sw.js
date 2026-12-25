@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alexa-console-v7';
+const CACHE_NAME = 'alexa-console-v8';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
