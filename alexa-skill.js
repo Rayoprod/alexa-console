@@ -44,13 +44,15 @@ function cleanForSpeech(text) {
 }
 
 function buildAlexaResponse({ speech, reprompt = null, shouldEndSession = false, sessionAttributes = {} }) {
-  const response = {
-    outputSpeech: {
+  const cleaned = cleanForSpeech(speech);
+  const response = { shouldEndSession };
+
+  if (cleaned) {
+    response.outputSpeech = {
       type: 'PlainText',
-      text: cleanForSpeech(speech) || 'Listo.',
-    },
-    shouldEndSession,
-  };
+      text: cleaned,
+    };
+  }
 
   if (!shouldEndSession && reprompt) {
     response.reprompt = {
@@ -78,7 +80,7 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
   }
 
   const model = geminiConfig?.model || 'gemini-3.5-flash-lite';
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 6500 } });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 4500 } });
 
   const recentHistory = Array.isArray(history) ? history.slice(-6) : [];
   const contextLines = recentHistory
@@ -87,7 +89,7 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
 
   let webContext = '';
   if (shouldSearchWeb(userText, { isMusicFallback: true })) {
-    webContext = await searchWebContext(userText, { timeoutMs: 2600 });
+    webContext = await searchWebContext(userText, { timeoutMs: 2000 });
   }
 
   const promptParts = [];
@@ -192,6 +194,9 @@ async function handleAlexaSkillRequest(body, deps) {
     }
 
     const config = loadConfig();
+    // Calentar conexión con Alexa en paralelo con Tavily + Gemini para ahorrar ~2s y evitar timeout de 8s
+    const alexaReadyPromise = ensureAlexaConnected().catch(() => {});
+
     try {
       const ai = await askGeminiForSkill(query, history, config.gemini);
       const reply = cleanForSpeech(ai.reply || 'Listo.');
@@ -201,17 +206,20 @@ async function handleAlexaSkillRequest(body, deps) {
         { role: 'assistant', text: reply },
       ].slice(-6);
 
-      // Si Gemini detectó música, volumen o detener, lo ejecutamos en el Echo Dot
+      // Si Gemini detectó música: verificamos en Apple Music y cerramos la Skill en silencio
+      // para que Apple Music anuncie y reproduzca la canción limpiamente sin cortarse.
       if (ai.action === 'music' && (ai.musicQuery || ai.songTitle)) {
         let finalQuery = ai.musicQuery || `${ai.songTitle}${ai.artistName ? ` de ${ai.artistName}` : ''}`;
-        const catalog = await resolveAppleMusicTrack(finalQuery, {
-          songTitle: ai.songTitle,
-          artistName: ai.artistName,
-        });
+        const [catalog] = await Promise.all([
+          resolveAppleMusicTrack(finalQuery, {
+            songTitle: ai.songTitle,
+            artistName: ai.artistName,
+          }),
+          alexaReadyPromise,
+        ]);
         if (catalog) finalQuery = catalog.searchPhrase;
 
         try {
-          await ensureAlexaConnected();
           await executeCommand({
             mode: 'music',
             text: finalQuery,
@@ -219,16 +227,20 @@ async function handleAlexaSkillRequest(body, deps) {
           });
         } catch (e) {
           console.warn('[Alexa Skill] Error lanzando música:', e.message);
+          return buildAlexaResponse({
+            speech: 'No pude iniciar la música en este momento.',
+            shouldEndSession: true,
+          });
         }
 
         return buildAlexaResponse({
-          speech: reply,
+          speech: '',
           shouldEndSession: true,
         });
       }
 
       if (ai.action === 'volume' && typeof ai.volume === 'number') {
-        await ensureAlexaConnected();
+        await alexaReadyPromise;
         await executeCommand({
           mode: 'music',
           text: `volumen ${Math.max(0, Math.min(100, Math.round(ai.volume)))}`,
@@ -243,10 +255,10 @@ async function handleAlexaSkillRequest(body, deps) {
       }
 
       if (ai.action === 'stop') {
-        await ensureAlexaConnected();
+        await alexaReadyPromise;
         await executeCommand({ mode: 'music', text: 'para' }).catch(() => {});
         return buildAlexaResponse({
-          speech: reply,
+          speech: '',
           shouldEndSession: true,
         });
       }

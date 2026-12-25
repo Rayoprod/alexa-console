@@ -47,7 +47,7 @@ function similarity(a, b) {
 
 async function searchItunes(term, limit = 10) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2500);
+  const timer = setTimeout(() => controller.abort(), 1400);
   try {
     const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=${limit}`;
     const res = await fetch(url, { signal: controller.signal });
