@@ -34,6 +34,19 @@
   let isSending = false;
   let deferredInstallPrompt = null;
 
+  // Ajustar altura exacta con teclado móvil (visualViewport) sin zoom ni cortes
+  function syncViewportHeight() {
+    const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    document.documentElement.style.setProperty('--app-height', `${Math.round(h)}px`);
+    window.scrollTo(0, 0);
+  }
+  syncViewportHeight();
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncViewportHeight);
+    window.visualViewport.addEventListener('scroll', syncViewportHeight);
+  }
+  window.addEventListener('resize', syncViewportHeight);
+
   // Registro del Service Worker (PWA)
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
