@@ -10,15 +10,15 @@ const USAGE_FILE = path.join(DATA_DIR, 'gemini-usage.json');
 const MODELS = {
   'gemini-3.5-flash-lite': {
     id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash-Lite (Rápido · 1000/día)',
-    defaultDailyLimit: 1000,
-    rpmLimit: 30,
+    label: 'Gemini 3.5 Flash-Lite (500/día)',
+    defaultDailyLimit: 500,
+    rpmLimit: 15,
   },
   'gemini-helium': {
     id: 'gemini-helium',
-    label: 'Gemini Helium (Estándar · 500/día)',
-    defaultDailyLimit: 500,
-    rpmLimit: 15,
+    label: 'Gemini Helium (20/día)',
+    defaultDailyLimit: 20,
+    rpmLimit: 5,
   },
 };
 
