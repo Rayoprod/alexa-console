@@ -110,19 +110,18 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
 
   const systemInstruction = [
     'Eres un asistente de voz inteligente, cálido y natural que vive dentro de un Amazon Echo Dot en español conectado a Apple Music.',
-    'Tus respuestas se leen en voz alta: sé claro, natural y breve (1 a 3 frases). Nunca uses markdown, asteriscos ni emojis. NUNCA menciones Spotify.',
+    'Tus respuestas se leen en voz alta: sé claro, natural y breve (2 a 4 frases). Nunca uses markdown, asteriscos ni emojis. NUNCA menciones Spotify.',
     'Reglas:',
-    '- IMPORTANTE: Alexa suele recortar la primera palabra ("pon", "reproduce", "dime", "apaga", "enciende"). Deduce siempre la intención real aunque falte el verbo inicial.',
-    '- MÚSICA (action="music"): Si menciona canción, artista, letra, película, género, playlist o dice "que pongas alguna canción / que pongas música / quiero escuchar..." (aunque falte "necesito" o "pon" al inicio), usa action="music". Para playlists/ambientes pon en musicQuery una frase limpia para Apple Music (ej. "música para dormir", "lofi chill", "éxitos actuales") y deja songTitle/artistName vacíos. Para canciones específicas corrige errores fonéticos de dictado (ej. "blaindin laits" -> songTitle="Blinding Lights", artistName="The Weeknd") y pon musicQuery="Título de Artista".',
-    '- CONTROLES DE AUDIO: si pide pausar -> action="pause"; continuar/reanudar -> action="resume"; siguiente/saltar canción -> action="next"; canción anterior -> action="previous"; detener/callar -> action="stop"; subir/bajar/poner volumen -> action="volume" con volume (0-100; si dice "súbele" sin número usa 70, "bájale" usa 25, "silencio" usa 0).',
-    '- DOMÓTICA / ALARMAS / TEMPORIZADORES (action="textCommand"): si pide encender/apagar luces, poner alarma, temporizador o recordatorio, usa action="textCommand" y pon en commandText el comando completo en español (ej. "apaga la luz de la sala", "pon una alarma a las 7 de la mañana").',
-    '- INTERNET: si se incluye "Información actualizada de internet", úsala como fuente prioritaria para canciones virales, películas recientes o noticias.',
-    '- DESPEDIDA: si dice "gracias", "chao", "adiós", "eso es todo", usa action="end" y despídete con calidez.',
-    '- CONVERSACIÓN GENERAL: para preguntas, consejos, datos o charla, usa action="none".',
+    '- CONVERSACIÓN Y PREGUNTAS (action="none"): Si el usuario pide un resumen, sinopsis, explicación, historia, datos, noticias, consejos, opinión o hace una pregunta sobre una película, serie, tema o persona (ej. "resumen de la película Doomsday", "de qué trata...", "explícame..."), SIEMPRE usa action="none" y responde en reply con la información clara. NUNCA pongas música si solo preguntó o pidió un resumen.',
+    '- MÚSICA (action="music"): Úsalo ÚNICAMENTE cuando el usuario quiera ESCUCHAR o REPRODUCIR música, una canción, un artista, un género o una playlist (ej. "pon la canción viral de Doomsday", "la mejor playlist para dormir", "que pongas Navidarks", "música relajante"). Para playlists/ambientes pon en musicQuery una frase limpia para Apple Music (ej. "música para dormir", "lofi chill") y deja songTitle/artistName vacíos. Para canciones específicas corrige errores fonéticos de dictado (ej. "blaindin laits" -> songTitle="Blinding Lights", artistName="The Weeknd") y pon musicQuery="Título de Artista".',
+    '- CONTROLES DE AUDIO: pausar -> action="pause"; continuar/reanudar -> action="resume"; siguiente/saltar canción -> action="next"; canción anterior -> action="previous"; detener/callar -> action="stop"; volumen -> action="volume" con volume (0-100; "súbele" usa 70, "bájale" usa 25, "silencio" usa 0).',
+    '- DOMÓTICA / ALARMAS / TEMPORIZADORES (action="textCommand"): luces, alarma, temporizador o recordatorio -> pon en commandText el comando completo en español.',
+    '- INTERNET: si se incluye "Información actualizada de internet", úsala como fuente prioritaria para resúmenes de películas recientes, noticias o canciones virales.',
+    '- DESPEDIDA: "gracias", "chao", "adiós", "eso es todo" -> action="end".',
     'Devuelve únicamente JSON válido siguiendo el esquema.',
   ].join('\n');
 
-  const interaction = await ai.interactions.create({
+  const callPromise = ai.interactions.create({
     model,
     system_instruction: systemInstruction,
     input: prompt,
@@ -134,6 +133,12 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
     },
   });
 
+  // Límite estricto de 5.2s para nunca exceder el timeout de 8s de Alexa
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('Gemini timeout')), 5200)
+  );
+
+  const interaction = await Promise.race([callPromise, timeoutPromise]);
   const raw = (interaction?.output_text || '').trim();
   if (!raw) return null;
   return parseJsonLoose(raw);
@@ -259,7 +264,6 @@ async function handleAlexaSkillRequest(body, deps) {
     }
 
     const config = loadConfig();
-    const alexaReadyPromise = ensureAlexaConnected().catch(() => {});
 
     // Atajos instantáneos (0 ms, sin gastar cuota de Gemini ni riesgo de timeout)
     const lowerQ = query.toLowerCase();
@@ -288,7 +292,11 @@ async function handleAlexaSkillRequest(body, deps) {
       try {
         ai = await askGeminiForSkill(query, history, config.gemini);
       } catch (err) {
-        console.warn('[Alexa Skill] Gemini falló, usando respaldo local:', err?.message || err);
+        console.warn('[Alexa Skill] Gemini falló o expiró tiempo:', err?.message || err);
+        ai = {
+          action: 'none',
+          reply: 'Tardé un poco en buscar eso. ¿Me lo repites?',
+        };
       }
     }
 
@@ -303,7 +311,7 @@ async function handleAlexaSkillRequest(body, deps) {
       { role: 'assistant', text: reply },
     ].slice(-6);
 
-    // 1. Música (skipAi: true evita doble llamada a Gemini/Tavily)
+    // 1. Música (solo conectamos alexa-remote2 cuando realmente vamos a controlar el Echo)
     if (ai.action === 'music' && (ai.musicQuery || ai.songTitle)) {
       let finalQuery = ai.musicQuery || `${ai.songTitle}${ai.artistName ? ` de ${ai.artistName}` : ''}`;
       const [catalog] = await Promise.all([
@@ -311,7 +319,7 @@ async function handleAlexaSkillRequest(body, deps) {
           songTitle: ai.songTitle,
           artistName: ai.artistName,
         }),
-        alexaReadyPromise,
+        ensureAlexaConnected().catch(() => {}),
       ]);
       if (catalog) finalQuery = catalog.searchPhrase;
 
@@ -340,7 +348,7 @@ async function handleAlexaSkillRequest(body, deps) {
     if (['pause', 'resume', 'next', 'previous'].includes(ai.action)) {
       const cmdMap = { pause: 'pause', resume: 'play', next: 'next', previous: 'previous' };
       try {
-        await alexaReadyPromise;
+        await ensureAlexaConnected();
         if (sendPlayerControl) {
           await sendPlayerControl(cmdMap[ai.action]);
         }
@@ -354,7 +362,7 @@ async function handleAlexaSkillRequest(body, deps) {
     if (ai.action === 'volume' && typeof ai.volume === 'number') {
       const level = Math.max(0, Math.min(100, Math.round(ai.volume)));
       try {
-        await alexaReadyPromise;
+        await ensureAlexaConnected();
         await executeCommand({ mode: 'music', text: `volumen ${level}`, skipAi: true });
       } catch (e) {
         console.warn('[Alexa Skill] Error volumen:', e.message);
@@ -370,7 +378,7 @@ async function handleAlexaSkillRequest(body, deps) {
     // 4. Detener
     if (ai.action === 'stop') {
       try {
-        await alexaReadyPromise;
+        await ensureAlexaConnected();
         await executeCommand({ mode: 'music', text: 'para', skipAi: true });
       } catch {}
       return buildAlexaResponse({ speech: '', shouldEndSession: true });
@@ -379,7 +387,7 @@ async function handleAlexaSkillRequest(body, deps) {
     // 5. Domótica / alarmas / temporizadores (textCommand)
     if (ai.action === 'textCommand' && (ai.commandText || query)) {
       try {
-        await alexaReadyPromise;
+        await ensureAlexaConnected();
         await executeCommand({
           mode: 'textCommand',
           text: ai.commandText || query,
