@@ -129,15 +129,32 @@
         <div class="tab-bar">
           <div class="tabs" id="mode-tabs" role="tablist" aria-label="Modo">
             <div class="tab-underline" id="tab-underline" aria-hidden="true"></div>
-            <button type="button" role="tab" class="tab active" data-mode="auto" aria-selected="true">Auto</button>
-            <button type="button" role="tab" class="tab" data-mode="music" aria-selected="false">Música</button>
-            <button type="button" role="tab" class="tab" data-mode="speak" aria-selected="false">Hablar</button>
-            <button type="button" role="tab" class="tab" data-mode="announcement" aria-selected="false">Anuncio</button>
-            <button type="button" role="tab" class="tab" data-mode="textCommand" aria-selected="false">Comando</button>
+            <button type="button" role="tab" class="tab active" data-mode="music" aria-selected="true">Música</button>
+            <button type="button" role="tab" class="tab" data-mode="auto" aria-selected="false">IA</button>
+            <div class="more-wrap">
+              <button type="button" id="more-mode-btn" class="tab tab-more" aria-haspopup="menu" aria-expanded="false">
+                <span id="more-mode-label">Más</span>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div id="more-menu" class="more-menu" role="menu" aria-hidden="true">
+                <button type="button" role="menuitem" class="more-item" data-mode="speak">
+                  <span class="more-item-title">Hablar (TTS)</span>
+                  <span class="more-item-desc">Lee en voz alta lo que escribas</span>
+                </button>
+                <button type="button" role="menuitem" class="more-item" data-mode="announcement">
+                  <span class="more-item-title">Anuncio</span>
+                  <span class="more-item-desc">Reproduce tono y anuncia el mensaje</span>
+                </button>
+                <button type="button" role="menuitem" class="more-item" data-mode="textCommand">
+                  <span class="more-item-title">Comando directo</span>
+                  <span class="more-item-desc">Envía el texto directo a Alexa sin IA</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="tab-meta">
-            <select id="provider-select" class="inline-select" aria-label="Proveedor de música" hidden></select>
+            <select id="provider-select" class="inline-select" aria-label="Proveedor de música"></select>
             <span id="char-counter" class="char-counter" aria-live="off"></span>
           </div>
         </div>
@@ -150,7 +167,7 @@
             id="message-input"
             class="prompt-input"
             rows="1"
-            placeholder="Escribe una orden para tu Echo…"
+            placeholder="Canción o artista en Apple Music…"
             autocomplete="off"
           ></textarea>
           <button id="send-btn" class="return-btn" type="submit" aria-label="Enviar">

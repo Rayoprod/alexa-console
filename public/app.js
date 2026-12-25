@@ -1,12 +1,12 @@
 (() => {
   const MODE_META = {
-    auto: {
-      label: 'Auto',
-      placeholder: 'Escribe una orden para tu Echo…',
-    },
     music: {
       label: 'Música',
-      placeholder: 'Canción y artista…',
+      placeholder: 'Canción o artista en Apple Music… (ej. Navidarks Jean Paul Medroa)',
+    },
+    auto: {
+      label: 'IA',
+      placeholder: 'Escribe normal y la IA decide… (ej. pon música, di hola, volumen 40%)',
     },
     speak: {
       label: 'Hablar',
@@ -18,13 +18,15 @@
     },
     textCommand: {
       label: 'Comando',
-      placeholder: 'Comando directo para Alexa…',
+      placeholder: 'Comando directo para Alexa sin IA…',
     },
     volume: { label: 'Volumen' },
     stop: { label: 'Detener' },
   };
 
-  let currentMode = 'auto';
+  const MORE_MODES = ['speak', 'announcement', 'textCommand'];
+
+  let currentMode = 'music';
   let devices = [];
   let selectedSerial = '';
   let selectedProvider = 'APPLE_MUSIC';
@@ -88,7 +90,11 @@
   const commandDock = document.getElementById('command-dock');
   const modeTabs = document.getElementById('mode-tabs');
   const tabUnderline = document.getElementById('tab-underline');
-  const tabBtns = Array.from(document.querySelectorAll('.tab'));
+  const primaryTabBtns = Array.from(document.querySelectorAll('.tab[data-mode]'));
+  const moreModeBtn = document.getElementById('more-mode-btn');
+  const moreModeLabel = document.getElementById('more-mode-label');
+  const moreMenu = document.getElementById('more-menu');
+  const moreItems = Array.from(document.querySelectorAll('.more-item[data-mode]'));
   const providerSelect = document.getElementById('provider-select');
   const charCounter = document.getElementById('char-counter');
   const chatForm = document.getElementById('chat-form');
@@ -222,9 +228,33 @@
     if (e.key === 'Escape') closeAllSheets();
   });
 
-  // --- Subrayado deslizante de pestañas ---
+  // --- Menú "Más" y subrayado deslizante ---
+  function closeMoreMenu() {
+    moreMenu.classList.remove('is-open');
+    moreMenu.setAttribute('aria-hidden', 'true');
+    moreModeBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleMoreMenu() {
+    const willOpen = !moreMenu.classList.contains('is-open');
+    if (willOpen) {
+      moreMenu.classList.add('is-open');
+      moreMenu.setAttribute('aria-hidden', 'false');
+      moreModeBtn.setAttribute('aria-expanded', 'true');
+    } else {
+      closeMoreMenu();
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.more-wrap')) closeMoreMenu();
+  });
+
   function positionUnderline() {
-    const active = tabBtns.find((b) => b.dataset.mode === currentMode);
+    const isMore = MORE_MODES.includes(currentMode);
+    const active = isMore
+      ? moreModeBtn
+      : primaryTabBtns.find((b) => b.dataset.mode === currentMode);
     if (!active) return;
     const parentRect = modeTabs.getBoundingClientRect();
     const btnRect = active.getBoundingClientRect();
@@ -235,14 +265,24 @@
   function setMode(mode) {
     if (!MODE_META[mode]) return;
     currentMode = mode;
-    tabBtns.forEach((btn) => {
+    const isMore = MORE_MODES.includes(mode);
+
+    primaryTabBtns.forEach((btn) => {
       const active = btn.dataset.mode === mode;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-selected', String(active));
     });
+
+    moreModeBtn.classList.toggle('active', isMore);
+    moreModeLabel.textContent = isMore ? MODE_META[mode].label : 'Más';
+    moreItems.forEach((item) => {
+      item.classList.toggle('is-active', item.dataset.mode === mode);
+    });
+
     providerSelect.hidden = mode !== 'music';
     messageInput.placeholder = MODE_META[mode].placeholder;
     updateCharCounter();
+    closeMoreMenu();
     requestAnimationFrame(positionUnderline);
   }
 
@@ -778,8 +818,17 @@
     showToast('Clave eliminada');
   });
 
-  tabBtns.forEach((btn) => {
+  primaryTabBtns.forEach((btn) => {
     btn.addEventListener('click', () => setMode(btn.dataset.mode));
+  });
+
+  moreModeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMoreMenu();
+  });
+
+  moreItems.forEach((item) => {
+    item.addEventListener('click', () => setMode(item.dataset.mode));
   });
 
   providerSelect.addEventListener('change', () => {
