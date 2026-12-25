@@ -1,42 +1,14 @@
 (() => {
-  const MODE_META = {
-    music: {
-      label: 'Música',
-      placeholder: 'Canción o artista en Apple Music… (ej. Navidarks Jean Paul Medroa)',
-    },
-    auto: {
-      label: 'IA',
-      placeholder: 'Escribe normal y la IA decide… (ej. pon música, di hola, volumen 40%)',
-    },
-    speak: {
-      label: 'Hablar',
-      placeholder: 'Texto que leerá tu Echo en voz alta…',
-    },
-    announcement: {
-      label: 'Anuncio',
-      placeholder: 'Mensaje para anunciar con tono…',
-    },
-    textCommand: {
-      label: 'Comando',
-      placeholder: 'Comando directo para Alexa sin IA…',
-    },
-    volume: { label: 'Volumen' },
-    stop: { label: 'Detener' },
-  };
+  const PLACEHOLDER = '¿Qué canción quieres poner?';
 
-  const MORE_MODES = ['speak', 'announcement', 'textCommand'];
-
-  let currentMode = 'music';
   let devices = [];
   let selectedSerial = '';
   let selectedProvider = 'APPLE_MUSIC';
-  let geminiState = null;
   let pollTimer = null;
   let lastSentText = '';
   let isSending = false;
   let deferredInstallPrompt = null;
 
-  // Ajustar altura exacta con teclado móvil (visualViewport) sin zoom ni cortes
   function syncViewportHeight() {
     const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
     document.documentElement.style.setProperty('--app-height', `${Math.round(h)}px`);
@@ -49,12 +21,9 @@
   }
   window.addEventListener('resize', syncViewportHeight);
 
-  // Registro del Service Worker (PWA)
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch((err) => {
-        console.warn('Service Worker no registrado:', err);
-      });
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
     });
   }
 
@@ -65,6 +34,7 @@
   const lockPasswordInput = document.getElementById('lock-password-input');
   const unlockBtn = document.getElementById('unlock-btn');
   const lockError = document.getElementById('lock-error');
+
   const authView = document.getElementById('auth-view');
   const appView = document.getElementById('app-view');
   const authStepConfig = document.getElementById('auth-step-config');
@@ -81,23 +51,11 @@
   const openDeviceSheetBtn = document.getElementById('open-device-sheet');
   const openGeminiSheetBtn = document.getElementById('open-gemini-sheet');
   const installPwaBtn = document.getElementById('install-pwa-btn');
-  const handsfreeBtn = document.getElementById('handsfree-btn');
   const quickStopBtn = document.getElementById('quick-stop-btn');
-  const iaStatusDot = document.getElementById('ia-status-dot');
-  const quotaPillText = document.getElementById('quota-pill-text');
 
   const feedStage = document.querySelector('.feed-stage');
   const messagesEl = document.getElementById('messages');
   const commandDock = document.getElementById('command-dock');
-  const modeTabs = document.getElementById('mode-tabs');
-  const tabUnderline = document.getElementById('tab-underline');
-  const primaryTabBtns = Array.from(document.querySelectorAll('.tab[data-mode]'));
-  const moreModeBtn = document.getElementById('more-mode-btn');
-  const moreModeLabel = document.getElementById('more-mode-label');
-  const moreMenu = document.getElementById('more-menu');
-  const moreItems = Array.from(document.querySelectorAll('.more-item[data-mode]'));
-  const providerSelect = document.getElementById('provider-select');
-  const charCounter = document.getElementById('char-counter');
   const chatForm = document.getElementById('chat-form');
   const messageInput = document.getElementById('message-input');
   const micBtn = document.getElementById('mic-btn');
@@ -106,6 +64,7 @@
   // Device Sheet
   const deviceSheet = document.getElementById('device-sheet');
   const deviceSelect = document.getElementById('device-select');
+  const providerSelect = document.getElementById('provider-select');
   const deviceMeta = document.getElementById('device-meta');
   const refreshDevicesBtn = document.getElementById('refresh-devices-btn');
   const volumeSlider = document.getElementById('volume-slider');
@@ -128,7 +87,6 @@
   const geminiSaveBtn = document.getElementById('gemini-save-btn');
   const geminiClearKeyBtn = document.getElementById('gemini-clear-key-btn');
 
-  // Captura de instalación PWA
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
@@ -138,7 +96,7 @@
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     installPwaBtn.hidden = true;
-    showToast('Alexa instalada como app');
+    showToast('Alexa instalada');
   });
 
   installPwaBtn.addEventListener('click', async () => {
@@ -159,7 +117,7 @@
       el.style.opacity = '0';
       el.style.transform = 'translateY(-4px)';
       setTimeout(() => el.remove(), 220);
-    }, 2600);
+    }, 2400);
   }
 
   async function api(url, options = {}) {
@@ -199,7 +157,6 @@
     }
   }
 
-  // --- Sheets ---
   function openSheet(el) {
     el.classList.add('is-open');
     el.setAttribute('aria-hidden', 'false');
@@ -224,77 +181,12 @@
     if (e.key === 'Escape') closeAllSheets();
   });
 
-  // --- Menú "Más" y subrayado deslizante ---
-  function closeMoreMenu() {
-    moreMenu.classList.remove('is-open');
-    moreMenu.setAttribute('aria-hidden', 'true');
-    moreModeBtn.setAttribute('aria-expanded', 'false');
-  }
-
-  function toggleMoreMenu() {
-    const willOpen = !moreMenu.classList.contains('is-open');
-    if (willOpen) {
-      moreMenu.classList.add('is-open');
-      moreMenu.setAttribute('aria-hidden', 'false');
-      moreModeBtn.setAttribute('aria-expanded', 'true');
-    } else {
-      closeMoreMenu();
-    }
-  }
-
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest('.more-wrap')) closeMoreMenu();
-  });
-
-  function positionUnderline() {
-    const isMore = MORE_MODES.includes(currentMode);
-    const active = isMore
-      ? moreModeBtn
-      : primaryTabBtns.find((b) => b.dataset.mode === currentMode);
-    if (!active) return;
-    const parentRect = modeTabs.getBoundingClientRect();
-    const btnRect = active.getBoundingClientRect();
-    tabUnderline.style.width = `${btnRect.width}px`;
-    tabUnderline.style.transform = `translateX(${btnRect.left - parentRect.left}px)`;
-  }
-
-  function setMode(mode) {
-    if (!MODE_META[mode]) return;
-    currentMode = mode;
-    const isMore = MORE_MODES.includes(mode);
-
-    primaryTabBtns.forEach((btn) => {
-      const active = btn.dataset.mode === mode;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-selected', String(active));
-    });
-
-    moreModeBtn.classList.toggle('active', isMore);
-    moreModeLabel.textContent = isMore ? MODE_META[mode].label : 'Más';
-    moreItems.forEach((item) => {
-      item.classList.toggle('is-active', item.dataset.mode === mode);
-    });
-
-    providerSelect.hidden = mode !== 'music';
-    messageInput.placeholder = MODE_META[mode].placeholder;
-    updateCharCounter();
-    closeMoreMenu();
-    requestAnimationFrame(positionUnderline);
-  }
-
-  window.addEventListener('resize', () => requestAnimationFrame(positionUnderline));
-
-  // --- Gemini IA ---
   function renderGemini(g) {
     if (!g) return;
-    geminiState = g;
     const active = Boolean(g.hasApiKey && g.enabled);
-
-    iaStatusDot.classList.toggle('is-active', active);
-    quotaPillText.textContent = 'IA';
     geminiStatusSub.textContent = active
-      ? `Activo · ${g.usage?.modelLabel || g.model}`
-      : 'Sin clave activa · usando intérprete local';
+      ? `Respaldo activo · ${g.usage?.modelLabel || g.model}`
+      : 'Sin clave activa';
 
     if (g.models && geminiModelSelect.options.length === 0) {
       Object.values(g.models).forEach((m) => {
@@ -307,11 +199,10 @@
     geminiModelSelect.value = g.model || 'gemini-3.5-flash-lite';
     geminiEnabledToggle.checked = g.enabled !== false;
     geminiKeyHint.textContent = g.hasApiKey
-      ? `Clave guardada (${g.maskedKey}). Déjalo vacío para mantenerla.`
-      : 'Sin clave configurada — obtén una gratis en Google AI Studio.';
+      ? `Clave guardada (${g.maskedKey}).`
+      : 'Sin clave configurada.';
   }
 
-  // --- Auth & Dispositivos ---
   function populateRegions(regions, currentRegion) {
     if (regionSelect.options.length > 0) {
       regionSelect.value = currentRegion;
@@ -374,7 +265,6 @@
       loadMusicProviders(data.lastMusicProvider),
       loadHistory(),
     ]);
-    requestAnimationFrame(positionUnderline);
     messageInput.focus();
   }
 
@@ -383,7 +273,6 @@
       const data = await api('/api/status');
       if (data.regions) populateRegions(data.regions, data.region);
       if (data.gemini) renderGemini(data.gemini);
-
       if (data.status === 'connected') {
         if (appView.hidden) await enterApp(data);
       } else {
@@ -398,13 +287,13 @@
     const dev = devices.find((d) => d.serialNumber === selectedSerial);
     if (!dev) {
       activeDeviceTitle.textContent = 'Sin Echo';
-      deviceMeta.textContent = 'No se encontraron dispositivos.';
+      deviceMeta.textContent = 'Sin dispositivos.';
       deviceStatusDot.classList.add('offline');
       return;
     }
     activeDeviceTitle.textContent = dev.name;
     deviceStatusDot.classList.toggle('offline', !dev.online);
-    deviceMeta.textContent = `${dev.online ? 'En línea' : 'Desconectado'} · ${dev.locale || ''}`;
+    deviceMeta.textContent = dev.online ? 'En línea' : 'Desconectado';
   }
 
   async function loadDevices(preferred = '') {
@@ -452,18 +341,7 @@
         selectedProvider = match.id;
         providerSelect.value = selectedProvider;
       }
-    } catch (err) {
-      console.error(err);
-    }
-  }
-
-  // --- Registro de actividad ---
-  function formatTime(iso) {
-    try {
-      return new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
-    } catch {
-      return '';
-    }
+    } catch {}
   }
 
   function renderEmptyState() {
@@ -474,7 +352,7 @@
           <img src="/icons/icon.svg" alt="" width="72" height="72" style="display:block">
         </div>
         <h2 class="echo-hero-name">${dev ? dev.name : 'Alexa'}</h2>
-        <p class="echo-hero-sub">${dev && dev.online ? 'Lista para escuchar' : 'Desconectado'}</p>
+        <p class="echo-hero-sub">Escribe o dicta una canción</p>
       </div>
     `;
   }
@@ -494,9 +372,9 @@
     if (entry.ok === false) {
       const errP = document.createElement('p');
       errP.className = 'log-detail is-error';
-      errP.textContent = entry.error || 'No se pudo enviar';
+      errP.textContent = entry.error || 'No se pudo reproducir';
       main.appendChild(errP);
-    } else if (entry.interpretedSummary) {
+    } else if (entry.interpretedSummary && entry.interpretedSummary.toLowerCase() !== entry.text.toLowerCase()) {
       const det = document.createElement('p');
       det.className = 'log-detail';
       det.textContent = entry.interpretedSummary;
@@ -506,11 +384,11 @@
     const replay = document.createElement('button');
     replay.type = 'button';
     replay.className = 'replay-btn';
-    replay.title = 'Reenviar';
-    replay.setAttribute('aria-label', 'Reenviar');
-    replay.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`;
+    replay.title = 'Volver a poner';
+    replay.setAttribute('aria-label', 'Volver a poner');
+    replay.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
     replay.addEventListener('click', () => {
-      sendMessage(entry.text, entry.requestedMode || entry.mode, entry.providerId || null);
+      sendMusic(entry.text);
     });
 
     row.append(main, replay);
@@ -533,31 +411,21 @@
       }
       history.forEach((entry) => messagesEl.appendChild(createLogRow(entry)));
       feedStage.scrollTop = feedStage.scrollHeight;
-    } catch (err) {
-      console.error(err);
-    }
+    } catch {}
   }
 
-  function updateCharCounter() {
-    const val = messageInput.value.trim();
-    sendBtn.classList.toggle('is-ready', val.length > 0);
-    if (currentMode === 'speak' && val.length > 0) {
-      charCounter.textContent = val.length > 240 ? `${val.length} · partes` : `${val.length}/240`;
-    } else {
-      charCounter.textContent = '';
-    }
+  function updateInputState() {
+    sendBtn.classList.toggle('is-ready', messageInput.value.trim().length > 0);
   }
 
   function autoResize() {
     messageInput.style.height = 'auto';
-    messageInput.style.height = `${Math.min(messageInput.scrollHeight, 130)}px`;
+    messageInput.style.height = `${Math.min(messageInput.scrollHeight, 120)}px`;
   }
 
-  async function sendMessage(textOverride = null, modeOverride = null, providerOverride = null) {
+  async function sendMusic(textOverride = null) {
     if (isSending) return;
     const text = (textOverride !== null ? textOverride : messageInput.value).trim();
-    const mode = modeOverride || currentMode;
-    const providerId = providerOverride || selectedProvider;
 
     if (!selectedSerial) {
       showToast('Selecciona un Echo primero.', true);
@@ -573,7 +441,7 @@
       lastSentText = text;
       messageInput.value = '';
       autoResize();
-      updateCharCounter();
+      updateInputState();
     }
 
     try {
@@ -581,13 +449,12 @@
         method: 'POST',
         body: JSON.stringify({
           serialNumber: selectedSerial,
-          mode,
+          mode: 'music',
+          providerId: selectedProvider,
           text,
-          ...(mode === 'music' || mode === 'auto' ? { providerId } : {}),
         }),
       });
 
-      if (data.gemini) renderGemini(data.gemini);
       const hero = messagesEl.querySelector('.echo-hero');
       if (hero) hero.remove();
       messagesEl.appendChild(createLogRow(data.entry));
@@ -603,7 +470,109 @@
     }
   }
 
+  // --- Voz (dictado directo con envío automático) ---
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let isListening = false;
+
+  if (!SpeechRecognition) {
+    micBtn.hidden = true;
+  }
+
+  function stopVoice() {
+    if (recognition) {
+      try {
+        recognition.onend = null;
+        recognition.stop();
+      } catch {}
+      recognition = null;
+    }
+    isListening = false;
+    micBtn.classList.remove('is-listening');
+    commandDock.classList.remove('is-listening');
+    messageInput.placeholder = PLACEHOLDER;
+  }
+
+  function toggleVoice() {
+    if (!SpeechRecognition) return;
+    if (isListening) {
+      stopVoice();
+      return;
+    }
+
+    const rec = new SpeechRecognition();
+    rec.lang = 'es-PE';
+    rec.interimResults = true;
+    rec.continuous = false;
+    recognition = rec;
+
+    let finalTranscript = '';
+
+    rec.onstart = () => {
+      isListening = true;
+      micBtn.classList.add('is-listening');
+      commandDock.classList.add('is-listening');
+      messageInput.placeholder = 'Escuchando…';
+    };
+
+    rec.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const t = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalTranscript += t;
+        else interim += t;
+      }
+      messageInput.value = (finalTranscript + interim).trim();
+      autoResize();
+      updateInputState();
+    };
+
+    rec.onerror = (e) => {
+      if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        showToast('No se pudo usar el micrófono', true);
+      }
+      stopVoice();
+    };
+
+    rec.onend = () => {
+      const text = (finalTranscript || messageInput.value).trim();
+      stopVoice();
+      if (text) {
+        sendMusic(text);
+        messageInput.value = '';
+        autoResize();
+        updateInputState();
+      }
+    };
+
+    try {
+      rec.start();
+    } catch {
+      stopVoice();
+    }
+  }
+
   // --- Eventos ---
+  lockForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    unlockBtn.disabled = true;
+    lockError.hidden = true;
+    try {
+      await api('/api/lock/unlock', {
+        method: 'POST',
+        body: JSON.stringify({ password: lockPasswordInput.value }),
+      });
+      lockPasswordInput.value = '';
+      lockView.hidden = true;
+      await refreshStatus();
+    } catch (err) {
+      lockError.hidden = false;
+      lockError.textContent = err.message || 'Contraseña incorrecta.';
+    } finally {
+      unlockBtn.disabled = false;
+    }
+  });
+
   connectBtn.addEventListener('click', async () => {
     connectBtn.disabled = true;
     authError.hidden = true;
@@ -631,8 +600,7 @@
   openGeminiSheetBtn.addEventListener('click', async () => {
     openSheet(geminiSheet);
     try {
-      const g = await api('/api/gemini/status');
-      renderGemini(g);
+      renderGemini(await api('/api/gemini/status'));
     } catch {}
   });
 
@@ -643,7 +611,7 @@
         method: 'POST',
         body: JSON.stringify({ serialNumber: selectedSerial }),
       });
-      showToast('Audio detenido');
+      showToast('Música detenida');
     } catch (err) {
       showToast(err.message, true);
     }
@@ -657,11 +625,15 @@
     updateSelectedDeviceUI();
   });
 
+  providerSelect.addEventListener('change', () => {
+    selectedProvider = providerSelect.value;
+  });
+
   refreshDevicesBtn.addEventListener('click', async () => {
     try {
       await api('/api/devices/refresh', { method: 'POST' });
       await loadDevices(selectedSerial);
-      showToast('Dispositivos actualizados');
+      showToast('Actualizado');
     } catch (err) {
       showToast(err.message, true);
     }
@@ -688,7 +660,7 @@
     await api('/api/history', { method: 'DELETE' });
     renderEmptyState();
     closeAllSheets();
-    showToast('Registro limpio');
+    showToast('Historial limpio');
   });
 
   logoutBtn.addEventListener('click', async () => {
@@ -737,7 +709,7 @@
       });
       geminiKeyInput.value = '';
       renderGemini(data.gemini);
-      showToast('Gemini conectado');
+      showToast('Gemini listo');
     } catch (err) {
       showToast(err.message, true);
     } finally {
@@ -756,234 +728,37 @@
     showToast('Clave eliminada');
   });
 
-  primaryTabBtns.forEach((btn) => {
-    btn.addEventListener('click', () => setMode(btn.dataset.mode));
-  });
-
-  moreModeBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleMoreMenu();
-  });
-
-  moreItems.forEach((item) => {
-    item.addEventListener('click', () => setMode(item.dataset.mode));
-  });
-
-  providerSelect.addEventListener('change', () => {
-    selectedProvider = providerSelect.value;
-  });
+  micBtn.addEventListener('click', toggleVoice);
 
   chatForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    sendMessage();
+    sendMusic();
   });
 
   messageInput.addEventListener('input', () => {
     autoResize();
-    updateCharCounter();
+    updateInputState();
   });
 
   messageInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      sendMessage();
+      sendMusic();
     } else if (e.key === 'ArrowUp' && !messageInput.value && lastSentText) {
       e.preventDefault();
       messageInput.value = lastSentText;
       autoResize();
-      updateCharCounter();
+      updateInputState();
     }
   });
 
-  lockForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    unlockBtn.disabled = true;
-    lockError.hidden = true;
-    try {
-      await api('/api/lock/unlock', {
-        method: 'POST',
-        body: JSON.stringify({ password: lockPasswordInput.value }),
-      });
-      lockPasswordInput.value = '';
-      lockView.hidden = true;
-      await refreshStatus();
-    } catch (err) {
-      lockError.hidden = false;
-      lockError.textContent = err.message || 'Contraseña incorrecta.';
-    } finally {
-      unlockBtn.disabled = false;
-    }
-  });
-
-  // --- Voz Pro (Web Speech API: dictado directo + modo manos libres "Alexa…") ---
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null;
-  let isListening = false;
-  let handsFreeActive = false;
-
-  if (!SpeechRecognition) {
-    micBtn.hidden = true;
-    handsfreeBtn.hidden = true;
-  }
-
-  function setListeningUI(active) {
-    isListening = active;
-    micBtn.classList.toggle('is-listening', active);
-    commandDock.classList.toggle('is-listening', active);
-  }
-
-  function stopVoice() {
-    if (recognition) {
-      try {
-        recognition.onend = null;
-        recognition.stop();
-      } catch {}
-      recognition = null;
-    }
-    setListeningUI(false);
-  }
-
-  function startOneShotVoice() {
-    if (!SpeechRecognition) {
-      showToast('Tu navegador no soporta dictado por voz.', true);
-      return;
-    }
-    if (handsFreeActive) {
-      toggleHandsFree(false);
-    }
-    if (isListening) {
-      stopVoice();
-      return;
-    }
-
-    const rec = new SpeechRecognition();
-    rec.lang = 'es-PE';
-    rec.interimResults = true;
-    rec.continuous = false;
-    rec.maxAlternatives = 1;
-    recognition = rec;
-
-    let finalTranscript = '';
-
-    rec.onstart = () => {
-      setListeningUI(true);
-      messageInput.placeholder = 'Escuchando… habla ahora';
-    };
-
-    rec.onresult = (event) => {
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const t = event.results[i][0].transcript;
-        if (event.results[i].isFinal) finalTranscript += t;
-        else interim += t;
-      }
-      messageInput.value = (finalTranscript + interim).trim();
-      autoResize();
-      updateCharCounter();
-    };
-
-    rec.onerror = (e) => {
-      if (e.error !== 'no-speech' && e.error !== 'aborted') {
-        showToast(`Micrófono: ${e.error}`, true);
-      }
-      stopVoice();
-      messageInput.placeholder = MODE_META[currentMode].placeholder;
-    };
-
-    rec.onend = () => {
-      const text = (finalTranscript || messageInput.value).trim();
-      setListeningUI(false);
-      recognition = null;
-      messageInput.placeholder = MODE_META[currentMode].placeholder;
-      if (text) {
-        sendMessage(text, currentMode);
-        messageInput.value = '';
-        autoResize();
-        updateCharCounter();
-      }
-    };
-
-    try {
-      rec.start();
-    } catch (err) {
-      showToast('No se pudo activar el micrófono.', true);
-      stopVoice();
-    }
-  }
-
-  function startHandsFreeLoop() {
-    if (!SpeechRecognition || !handsFreeActive) return;
-
-    const rec = new SpeechRecognition();
-    rec.lang = 'es-PE';
-    rec.interimResults = false;
-    rec.continuous = true;
-    recognition = rec;
-
-    rec.onresult = (event) => {
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (!event.results[i].isFinal) continue;
-        const raw = event.results[i][0].transcript.trim();
-        // Detectar palabra de activación "Alexa ..."
-        const match = raw.match(/^(?:oye\s+)?alexa[\s,.:;-]+(.+)$/i);
-        if (match && match[1].trim()) {
-          const cmd = match[1].trim();
-          showToast(`Voz → "${cmd}"`);
-          sendMessage(cmd, 'auto');
-        }
-      }
-    };
-
-    rec.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-        showToast('Permiso de micrófono denegado.', true);
-        toggleHandsFree(false);
-      }
-    };
-
-    rec.onend = () => {
-      if (handsFreeActive) {
-        setTimeout(() => {
-          if (handsFreeActive) startHandsFreeLoop();
-        }, 350);
-      }
-    };
-
-    try {
-      rec.start();
-    } catch {}
-  }
-
-  function toggleHandsFree(forceState = null) {
-    if (!SpeechRecognition) {
-      showToast('Tu navegador no soporta escucha por voz.', true);
-      return;
-    }
-    const next = forceState !== null ? forceState : !handsFreeActive;
-    stopVoice();
-    handsFreeActive = next;
-    handsfreeBtn.classList.toggle('is-armed', handsFreeActive);
-    handsfreeBtn.setAttribute('aria-pressed', String(handsFreeActive));
-
-    if (handsFreeActive) {
-      showToast('Manos libres activo · Di "Alexa…"');
-      startHandsFreeLoop();
-    } else {
-      showToast('Manos libres desactivado');
-    }
-  }
-
-  micBtn.addEventListener('click', startOneShotVoice);
-  handsfreeBtn.addEventListener('click', () => toggleHandsFree());
-
-  // Configuración Siri Shortcuts preview & copy
   const shortcutUrl = `${window.location.origin}/api/shortcut`;
   if (siriUrlPreview) siriUrlPreview.textContent = shortcutUrl;
   if (copySiriUrlBtn) {
     copySiriUrlBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(shortcutUrl);
-        showToast('URL copiada para Atajos de Siri');
+        showToast('URL copiada');
       } catch {
         showToast(shortcutUrl);
       }

@@ -915,14 +915,92 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
       await sendDeviceText(device, 'speak', chunk);
     }
   } else if (mode === 'music') {
-    if (selectedProvider === 'APPLE_MUSIC') {
-      resolvedTrack = await resolveAppleMusicTrack(trimmed);
-      if (resolvedTrack) {
-        effectiveText = resolvedTrack.searchPhrase;
-        interpretedSummary = `Catálogo Apple Music → "${resolvedTrack.trackName}" — ${resolvedTrack.artistName}`;
+    // 1) Controles rápidos sin gastar IA (parar / volumen)
+    if (/^(?:para|parar|det[eé]n(?:te|lo)?|stop|pausa|apaga\s+la\s+m[uú]sica)\s*[!.?]*$/i.test(trimmed)) {
+      effectiveMode = 'stop';
+      interpretedSummary = 'Reproducción detenida';
+      await sendSequenceAsync(targetSerial, 'deviceStop', null);
+    } else {
+      const volMatch = trimmed.match(/^(?:(?:pon|sube|baja|ajusta)\s+(?:el\s+)?)?volumen\s*(?:a|al|en)?\s*(\d{1,3})\s*%?$/i);
+      if (volMatch) {
+        effectiveMode = 'volume';
+        const level = Math.max(0, Math.min(100, Number(volMatch[1])));
+        interpretedSummary = `Volumen ${level}%`;
+        await sendSequenceAsync(targetSerial, 'volume', level);
+      } else {
+        // 2) Primero buscar directo en el catálogo de Apple Music (0 costo de IA)
+        const cleanQuery = trimmed
+          .replace(/^(?:reproduce|ponme|pon|escuchar|quiero\s+escuchar|play)\s+/i, '')
+          .trim();
+
+        if (selectedProvider === 'APPLE_MUSIC') {
+          resolvedTrack = await resolveAppleMusicTrack(cleanQuery);
+        }
+
+        if (resolvedTrack) {
+          effectiveText = resolvedTrack.searchPhrase;
+          interpretedSummary = `${resolvedTrack.trackName} — ${resolvedTrack.artistName}`;
+          await playMusicOnDevice(device, selectedProvider, effectiveText);
+        } else {
+          // 3) No hubo coincidencia clara en catálogo -> activar Gemini IA automáticamente
+          const hasGeminiKey = Boolean((config.gemini.apiKey || process.env.GEMINI_API_KEY || '').trim());
+          let handledByAi = false;
+
+          if (hasGeminiKey && config.gemini.enabled) {
+            try {
+              const aiIntent = await interpretWithGemini(trimmed, config.gemini, {
+                defaultMusicProvider: selectedProvider,
+              });
+              if (aiIntent && aiIntent.action) {
+                usedGemini = true;
+                geminiTokensUsed = Number(aiIntent.tokensUsed) || 0;
+                handledByAi = true;
+
+                if (aiIntent.action === 'stop') {
+                  effectiveMode = 'stop';
+                  interpretedSummary = 'Reproducción detenida';
+                  await sendSequenceAsync(targetSerial, 'deviceStop', null);
+                } else if (aiIntent.action === 'volume') {
+                  effectiveMode = 'volume';
+                  const level = Math.max(0, Math.min(100, Math.round(Number(aiIntent.volume ?? 50))));
+                  interpretedSummary = `Volumen ${level}%`;
+                  await sendSequenceAsync(targetSerial, 'volume', level);
+                } else if (aiIntent.action === 'textCommand') {
+                  effectiveMode = 'textCommand';
+                  effectiveText = aiIntent.text || trimmed;
+                  interpretedSummary = aiIntent.explanation || effectiveText;
+                  await sendDeviceText(device, 'textCommand', effectiveText);
+                } else {
+                  selectedProvider = aiIntent.providerId || selectedProvider;
+                  effectiveText = aiIntent.text || cleanQuery;
+                  if (selectedProvider === 'APPLE_MUSIC') {
+                    const aiCatalog = await resolveAppleMusicTrack(effectiveText);
+                    if (aiCatalog) {
+                      resolvedTrack = aiCatalog;
+                      effectiveText = aiCatalog.searchPhrase;
+                      interpretedSummary = `${aiCatalog.trackName} — ${aiCatalog.artistName}`;
+                    } else {
+                      interpretedSummary = aiIntent.explanation || effectiveText;
+                    }
+                  } else {
+                    interpretedSummary = aiIntent.explanation || effectiveText;
+                  }
+                  await playMusicOnDevice(device, selectedProvider, effectiveText);
+                }
+              }
+            } catch (aiErr) {
+              console.warn('[Gemini] Fallback directo a música:', aiErr?.message || aiErr);
+            }
+          }
+
+          if (!handledByAi) {
+            effectiveText = cleanQuery || trimmed;
+            interpretedSummary = effectiveText;
+            await playMusicOnDevice(device, selectedProvider, effectiveText);
+          }
+        }
       }
     }
-    await playMusicOnDevice(device, selectedProvider, effectiveText);
   } else {
     await sendDeviceText(device, mode, trimmed);
   }
@@ -1030,7 +1108,7 @@ app.post('/api/shortcut', async (req, res) => {
   }
 
   const text = String(req.body?.text || req.body?.comando || '').trim();
-  const mode = req.body?.mode || 'auto';
+  const mode = req.body?.mode || 'music';
   const serialNumber = req.body?.serialNumber || '';
   const providerId = req.body?.providerId || '';
 

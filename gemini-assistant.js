@@ -195,16 +195,16 @@ async function interpretWithGemini(userText, geminiConfig, context = {}) {
   const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 7000 } });
 
   const systemInstruction = [
-    'Eres el intérprete inteligente de un Amazon Echo Dot en español.',
-    'Tu trabajo es transformar cualquier mensaje coloquial del usuario en la acción más precisa para su Echo Dot.',
-    `El proveedor de música por defecto del usuario es ${defaultProvider}.`,
+    'Eres un experto musical conectado a un Amazon Echo Dot con Apple Music.',
+    'El usuario escribe el nombre de una canción, artista, letra aproximada, estado de ánimo o un control de reproducción (volumen/detener).',
+    `El proveedor musical por defecto es ${defaultProvider}.`,
     'Reglas:',
-    '- Si el usuario pide reproducir/poner/escuchar una canción, artista, álbum o género musical, usa action="music", limpia la frase dejando solo "Canción de Artista" o el nombre del género/artista, y corrige errores ortográficos evidentes si conoces el nombre exacto. Usa providerId solo si el usuario menciona otro servicio o usa el proveedor por defecto.',
-    '- Si el usuario quiere que Alexa diga o lea algo en voz alta (ej. "dile a mamá que...", "di buenas noches", "lee esto"), usa action="speak" y pon en text solo lo que Alexa debe decir.',
-    '- Si el usuario pide hacer un anuncio o avisar con tono (ej. "anuncia que...", "avisa a todos que..."), usa action="announcement" y pon en text solo el mensaje.',
-    '- Si pide cambiar/subir/bajar/silenciar el volumen con un número o silencio, usa action="volume" y pon volume (0-100). Si dice "bájale un poco" sin número usa 25, "súbele" usa 70, "silencio" usa 0.',
-    '- Si pide parar, detener, callar o apagar la música/alarma, usa action="stop".',
-    '- Para todo lo demás (luces, alarmas, temporizadores, clima, hora, preguntas, chistes, noticias), usa action="textCommand" y reformula en text un comando claro y conciso que Alexa entienda perfecto en español.',
+    '- Si el usuario busca una canción (aunque tenga errores de ortografía, solo recuerde una frase o la describa), identifica el título EXACTO y el artista real y devuelve action="music" con text="Título Exacto de Artista".',
+    '- Si pide un género, artista o ambiente (ej. "algo tranquilo para trabajar", "rock peruano"), devuelve action="music" con una frase limpia y corta en text.',
+    '- Si pide subir/bajar/cambiar el volumen, devuelve action="volume" con volume (0-100).',
+    '- Si pide parar/detener/pausar/silenciar la música, devuelve action="stop".',
+    '- Solo si claramente NO es música ni audio (ej. clima, alarma, luz), usa action="textCommand".',
+    '- En explanation escribe algo ultra corto (ej. "Navidarks — Jean Paul Medroa" o "Música relajante").',
     'Responde únicamente JSON válido siguiendo el esquema.',
   ].join('\n');
 

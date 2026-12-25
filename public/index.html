@@ -107,19 +107,12 @@
             Instalar
           </button>
 
-          <button id="handsfree-btn" class="icon-btn" type="button" title="Manos libres (di 'Alexa…')" aria-label="Activar escucha por palabra Alexa" aria-pressed="false">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M2 12h2"/><path d="M6 8v8"/><path d="M10 4v16"/><path d="M14 7v10"/><path d="M18 10v4"/><path d="M22 12h-2"/>
-            </svg>
-          </button>
-
-          <button id="quick-stop-btn" class="icon-btn" type="button" title="Detener reproducción" aria-label="Detener reproducción">
+          <button id="quick-stop-btn" class="icon-btn" type="button" title="Detener música" aria-label="Detener música">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
           </button>
 
-          <button id="open-gemini-sheet" class="quota-btn" type="button" aria-haspopup="dialog" title="Configuración de Gemini IA">
-            <span class="ia-dot" id="ia-status-dot" aria-hidden="true"></span>
-            <span id="quota-pill-text" class="quota-num">IA</span>
+          <button id="open-gemini-sheet" class="icon-btn" type="button" aria-haspopup="dialog" title="IA y ajustes">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
           </button>
         </div>
       </div>
@@ -134,51 +127,15 @@
     <footer class="command-dock" id="command-dock">
       <div class="tx-line" id="tx-line" aria-hidden="true"></div>
       <div class="dock-inner">
-        <div class="tab-bar">
-          <div class="tabs" id="mode-tabs" role="tablist" aria-label="Modo">
-            <div class="tab-underline" id="tab-underline" aria-hidden="true"></div>
-            <button type="button" role="tab" class="tab active" data-mode="music" aria-selected="true">Música</button>
-            <button type="button" role="tab" class="tab" data-mode="auto" aria-selected="false">IA</button>
-            <div class="more-wrap">
-              <button type="button" id="more-mode-btn" class="tab tab-more" aria-haspopup="menu" aria-expanded="false">
-                <span id="more-mode-label">Más</span>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-              </button>
-              <div id="more-menu" class="more-menu" role="menu" aria-hidden="true">
-                <button type="button" role="menuitem" class="more-item" data-mode="speak">
-                  <span class="more-item-title">Hablar (TTS)</span>
-                  <span class="more-item-desc">Lee en voz alta lo que escribas</span>
-                </button>
-                <button type="button" role="menuitem" class="more-item" data-mode="announcement">
-                  <span class="more-item-title">Anuncio</span>
-                  <span class="more-item-desc">Reproduce tono y anuncia el mensaje</span>
-                </button>
-                <button type="button" role="menuitem" class="more-item" data-mode="textCommand">
-                  <span class="more-item-title">Comando directo</span>
-                  <span class="more-item-desc">Envía el texto directo a Alexa sin IA</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="tab-meta">
-            <select id="provider-select" class="inline-select" aria-label="Proveedor de música"></select>
-            <span id="char-counter" class="char-counter" aria-live="off"></span>
-          </div>
-        </div>
-
         <form id="chat-form" class="prompt-row">
-          <span class="prompt-mark" id="prompt-mark" aria-hidden="true">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-          </span>
           <textarea
             id="message-input"
             class="prompt-input"
             rows="1"
-            placeholder="Canción o artista en Apple Music…"
+            placeholder="¿Qué canción quieres poner?"
             autocomplete="off"
           ></textarea>
-          <button id="mic-btn" class="mic-btn" type="button" title="Hablar (envío automático)" aria-label="Dictar comando por voz">
+          <button id="mic-btn" class="mic-btn" type="button" title="Dictar canción" aria-label="Dictar por voz">
             <svg class="mic-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="9" y="2" width="6" height="12" rx="3"/>
               <path d="M5 10a7 7 0 0 0 14 0"/>
@@ -188,7 +145,7 @@
               <i></i><i></i><i></i><i></i>
             </span>
           </button>
-          <button id="send-btn" class="return-btn" type="submit" aria-label="Enviar">
+          <button id="send-btn" class="return-btn" type="submit" aria-label="Reproducir">
             <span>↵</span>
           </button>
         </form>
@@ -216,6 +173,11 @@
             <button id="refresh-devices-btn" class="btn-link" type="button">Actualizar</button>
           </div>
           <select id="device-select" class="control"></select>
+        </div>
+
+        <div class="field">
+          <label class="label" for="provider-select">Servicio de música</label>
+          <select id="provider-select" class="control" aria-label="Servicio de música"></select>
         </div>
 
         <div class="field">
@@ -290,7 +252,7 @@
         </div>
 
         <label class="switch-row">
-          <span>Usar Gemini en la pestaña IA</span>
+          <span>Respaldo automático con Gemini IA</span>
           <input id="gemini-enabled-toggle" type="checkbox" checked>
         </label>
 
@@ -301,7 +263,7 @@
       </div>
 
       <div class="sheet-foot">
-        <span class="hint">La pestaña Música no consume IA</span>
+        <span class="hint">Solo se usa si Apple Music no encuentra la canción</span>
         <button id="gemini-clear-key-btn" class="btn-link danger" type="button">Eliminar clave</button>
       </div>
     </div>
