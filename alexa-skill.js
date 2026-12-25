@@ -99,7 +99,7 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
 
   let webContext = '';
   if (shouldSearchWeb(userText, { isMusicFallback: true })) {
-    webContext = await searchWebContext(userText, { timeoutMs: 1800 });
+    webContext = await searchWebContext(userText, { timeoutMs: 1400 });
   }
 
   const promptParts = [];

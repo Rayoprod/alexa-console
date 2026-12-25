@@ -47,7 +47,7 @@ async function searchWebContext(query, options = {}) {
         api_key: apiKey,
         query: String(query || '').trim(),
         search_depth: 'basic',
-        max_results: 4,
+        max_results: 2,
         include_answer: true,
       }),
     });
@@ -57,19 +57,19 @@ async function searchWebContext(query, options = {}) {
 
     const parts = [];
     if (data.answer) {
-      parts.push(`Resumen web: ${String(data.answer).trim()}`);
+      parts.push(String(data.answer).trim());
     }
     if (Array.isArray(data.results)) {
-      for (const r of data.results.slice(0, 3)) {
+      for (const r of data.results.slice(0, 2)) {
         const title = String(r.title || '').trim();
-        const snippet = String(r.content || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+        const snippet = String(r.content || '').replace(/\s+/g, ' ').trim().slice(0, 140);
         if (title || snippet) {
           parts.push(`- ${title}: ${snippet}`);
         }
       }
     }
 
-    return parts.join('\n').slice(0, 1100);
+    return parts.join('\n').slice(0, 500);
   } catch {
     return '';
   } finally {
