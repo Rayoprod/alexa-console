@@ -81,6 +81,7 @@
   const openDeviceSheetBtn = document.getElementById('open-device-sheet');
   const openGeminiSheetBtn = document.getElementById('open-gemini-sheet');
   const installPwaBtn = document.getElementById('install-pwa-btn');
+  const handsfreeBtn = document.getElementById('handsfree-btn');
   const quickStopBtn = document.getElementById('quick-stop-btn');
   const miniQuotaBar = document.getElementById('mini-quota-bar');
   const quotaPillText = document.getElementById('quota-pill-text');
@@ -99,6 +100,7 @@
   const charCounter = document.getElementById('char-counter');
   const chatForm = document.getElementById('chat-form');
   const messageInput = document.getElementById('message-input');
+  const micBtn = document.getElementById('mic-btn');
   const sendBtn = document.getElementById('send-btn');
 
   // Device Sheet
@@ -110,6 +112,8 @@
   const volumeValue = document.getElementById('volume-value');
   const stopBtn = document.getElementById('stop-btn');
   const clearHistoryBtn = document.getElementById('clear-history-btn');
+  const copySiriUrlBtn = document.getElementById('copy-siri-url-btn');
+  const siriUrlPreview = document.getElementById('siri-url-preview');
   const regionBadge = document.getElementById('region-badge');
   const logoutBtn = document.getElementById('logout-btn');
 
@@ -876,6 +880,181 @@
       unlockBtn.disabled = false;
     }
   });
+
+  // --- Voz Pro (Web Speech API: dictado directo + modo manos libres "Alexa…") ---
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let isListening = false;
+  let handsFreeActive = false;
+
+  if (!SpeechRecognition) {
+    micBtn.hidden = true;
+    handsfreeBtn.hidden = true;
+  }
+
+  function setListeningUI(active) {
+    isListening = active;
+    micBtn.classList.toggle('is-listening', active);
+    commandDock.classList.toggle('is-listening', active);
+  }
+
+  function stopVoice() {
+    if (recognition) {
+      try {
+        recognition.onend = null;
+        recognition.stop();
+      } catch {}
+      recognition = null;
+    }
+    setListeningUI(false);
+  }
+
+  function startOneShotVoice() {
+    if (!SpeechRecognition) {
+      showToast('Tu navegador no soporta dictado por voz.', true);
+      return;
+    }
+    if (handsFreeActive) {
+      toggleHandsFree(false);
+    }
+    if (isListening) {
+      stopVoice();
+      return;
+    }
+
+    const rec = new SpeechRecognition();
+    rec.lang = 'es-PE';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    recognition = rec;
+
+    let finalTranscript = '';
+
+    rec.onstart = () => {
+      setListeningUI(true);
+      messageInput.placeholder = 'Escuchando… habla ahora';
+    };
+
+    rec.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const t = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalTranscript += t;
+        else interim += t;
+      }
+      messageInput.value = (finalTranscript + interim).trim();
+      autoResize();
+      updateCharCounter();
+    };
+
+    rec.onerror = (e) => {
+      if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        showToast(`Micrófono: ${e.error}`, true);
+      }
+      stopVoice();
+      messageInput.placeholder = MODE_META[currentMode].placeholder;
+    };
+
+    rec.onend = () => {
+      const text = (finalTranscript || messageInput.value).trim();
+      setListeningUI(false);
+      recognition = null;
+      messageInput.placeholder = MODE_META[currentMode].placeholder;
+      if (text) {
+        sendMessage(text, currentMode);
+        messageInput.value = '';
+        autoResize();
+        updateCharCounter();
+      }
+    };
+
+    try {
+      rec.start();
+    } catch (err) {
+      showToast('No se pudo activar el micrófono.', true);
+      stopVoice();
+    }
+  }
+
+  function startHandsFreeLoop() {
+    if (!SpeechRecognition || !handsFreeActive) return;
+
+    const rec = new SpeechRecognition();
+    rec.lang = 'es-PE';
+    rec.interimResults = false;
+    rec.continuous = true;
+    recognition = rec;
+
+    rec.onresult = (event) => {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (!event.results[i].isFinal) continue;
+        const raw = event.results[i][0].transcript.trim();
+        // Detectar palabra de activación "Alexa ..."
+        const match = raw.match(/^(?:oye\s+)?alexa[\s,.:;-]+(.+)$/i);
+        if (match && match[1].trim()) {
+          const cmd = match[1].trim();
+          showToast(`Voz → "${cmd}"`);
+          sendMessage(cmd, 'auto');
+        }
+      }
+    };
+
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        showToast('Permiso de micrófono denegado.', true);
+        toggleHandsFree(false);
+      }
+    };
+
+    rec.onend = () => {
+      if (handsFreeActive) {
+        setTimeout(() => {
+          if (handsFreeActive) startHandsFreeLoop();
+        }, 350);
+      }
+    };
+
+    try {
+      rec.start();
+    } catch {}
+  }
+
+  function toggleHandsFree(forceState = null) {
+    if (!SpeechRecognition) {
+      showToast('Tu navegador no soporta escucha por voz.', true);
+      return;
+    }
+    const next = forceState !== null ? forceState : !handsFreeActive;
+    stopVoice();
+    handsFreeActive = next;
+    handsfreeBtn.classList.toggle('is-armed', handsFreeActive);
+    handsfreeBtn.setAttribute('aria-pressed', String(handsFreeActive));
+
+    if (handsFreeActive) {
+      showToast('Manos libres activo · Di "Alexa…"');
+      startHandsFreeLoop();
+    } else {
+      showToast('Manos libres desactivado');
+    }
+  }
+
+  micBtn.addEventListener('click', startOneShotVoice);
+  handsfreeBtn.addEventListener('click', () => toggleHandsFree());
+
+  // Configuración Siri Shortcuts preview & copy
+  const shortcutUrl = `${window.location.origin}/api/shortcut`;
+  if (siriUrlPreview) siriUrlPreview.textContent = shortcutUrl;
+  if (copySiriUrlBtn) {
+    copySiriUrlBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(shortcutUrl);
+        showToast('URL copiada para Atajos de Siri');
+      } catch {
+        showToast(shortcutUrl);
+      }
+    });
+  }
 
   boot();
 })();

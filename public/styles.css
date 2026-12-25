@@ -149,6 +149,18 @@ input, textarea, select {
 
 .icon-btn:active { transform: scale(0.92); }
 
+.icon-btn.is-armed {
+  color: var(--alexa);
+  border-color: rgba(0, 202, 255, 0.35);
+  background: var(--alexa-soft);
+  animation: armedPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes armedPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 202, 255, 0.35); }
+  50% { box-shadow: 0 0 0 5px rgba(0, 202, 255, 0); }
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -910,6 +922,80 @@ input, textarea, select {
 
 .prompt-input::placeholder {
   color: var(--text-3);
+}
+
+.mic-btn {
+  height: 32px;
+  min-width: 34px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.14s var(--ease-out);
+}
+
+.mic-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.mic-btn:active {
+  transform: scale(0.93);
+}
+
+.mic-btn .voice-bars {
+  display: none;
+  align-items: center;
+  gap: 2.5px;
+  height: 14px;
+}
+
+.mic-btn .voice-bars i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  border-radius: 2px;
+  background: #03131b;
+  animation: waveBar 0.8s ease-in-out infinite;
+}
+
+.mic-btn .voice-bars i:nth-child(2) { animation-delay: 0.15s; }
+.mic-btn .voice-bars i:nth-child(3) { animation-delay: 0.3s; }
+.mic-btn .voice-bars i:nth-child(4) { animation-delay: 0.45s; }
+
+@keyframes waveBar {
+  0%, 100% { height: 4px; }
+  50% { height: 14px; }
+}
+
+.mic-btn.is-listening {
+  background: var(--alexa);
+  border-color: var(--alexa);
+  color: #03131b;
+  box-shadow: 0 0 18px rgba(0, 202, 255, 0.45);
+}
+
+.mic-btn.is-listening .mic-icon {
+  display: none;
+}
+
+.mic-btn.is-listening .voice-bars {
+  display: inline-flex;
+}
+
+.command-dock.is-listening .tx-line {
+  opacity: 1;
+}
+
+.command-dock.is-listening .tx-line::after {
+  animation: txSweep 1.6s var(--ease-std) infinite;
 }
 
 .return-btn {

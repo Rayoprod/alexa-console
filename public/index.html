@@ -103,6 +103,12 @@
             Instalar
           </button>
 
+          <button id="handsfree-btn" class="icon-btn" type="button" title="Manos libres (di 'Alexa…')" aria-label="Activar escucha por palabra Alexa" aria-pressed="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12h2"/><path d="M6 8v8"/><path d="M10 4v16"/><path d="M14 7v10"/><path d="M18 10v4"/><path d="M22 12h-2"/>
+            </svg>
+          </button>
+
           <button id="quick-stop-btn" class="icon-btn" type="button" title="Detener reproducción" aria-label="Detener reproducción">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
           </button>
@@ -170,6 +176,16 @@
             placeholder="Canción o artista en Apple Music…"
             autocomplete="off"
           ></textarea>
+          <button id="mic-btn" class="mic-btn" type="button" title="Hablar (envío automático)" aria-label="Dictar comando por voz">
+            <svg class="mic-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3"/>
+              <path d="M5 10a7 7 0 0 0 14 0"/>
+              <path d="M12 19v3"/>
+            </svg>
+            <span class="voice-bars" aria-hidden="true">
+              <i></i><i></i><i></i><i></i>
+            </span>
+          </button>
           <button id="send-btn" class="return-btn" type="submit" aria-label="Enviar">
             <span>↵</span>
           </button>
@@ -211,6 +227,18 @@
         <div class="btn-grid">
           <button id="stop-btn" class="btn btn-muted" type="button">Detener audio</button>
           <button id="clear-history-btn" class="btn btn-muted" type="button">Limpiar registro</button>
+        </div>
+
+        <div class="hairline"></div>
+
+        <div class="field">
+          <div class="field-head">
+            <span class="label">Atajo de Siri ("Oye Siri, Alexa")</span>
+            <button id="copy-siri-url-btn" class="btn-link" type="button">Copiar URL</button>
+          </div>
+          <p class="hint">
+            En la app <strong>Atajos</strong> de iPhone/Mac: <em>Dictar texto</em> → <em>Obtener contenido de URL</em> (POST JSON a <code id="siri-url-preview">/api/shortcut</code> con <code>text</code> y <code>password</code>) → <em>Leer texto</em> (<code>spoken</code>).
+          </p>
         </div>
       </div>
 

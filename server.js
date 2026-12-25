@@ -622,7 +622,7 @@ app.post('/api/lock/logout', (req, res) => {
 
 // Middleware de protección para el resto de /api/*
 app.use('/api', (req, res, next) => {
-  if (req.path.startsWith('/lock/')) return next();
+  if (req.path.startsWith('/lock/') || req.path === '/shortcut') return next();
   if (!isUnlocked(req)) {
     return res.status(401).json({ error: 'Acceso protegido', locked: true });
   }
@@ -791,6 +791,183 @@ app.post('/api/devices/refresh', async (req, res) => {
   });
 });
 
+async function executeCommand({ serialNumber, mode = 'auto', text, providerId }) {
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  const allowedModes = ['auto', 'textCommand', 'speak', 'announcement', 'music'];
+  if (!allowedModes.includes(mode)) {
+    const err = new Error(`Modo no soportado: ${mode}`);
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!trimmed) {
+    const err = new Error('Escribe un mensaje antes de enviar.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const devices = formatDevices();
+  const config = loadConfig();
+  const targetSerial =
+    serialNumber ||
+    config.lastDeviceSerial ||
+    (devices[0] && devices[0].serialNumber) ||
+    '';
+
+  if (!targetSerial) {
+    const err = new Error('No se encontró ningún dispositivo Echo.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const device = alexa.find(targetSerial);
+  if (!device) {
+    const err = new Error('Dispositivo Echo no encontrado.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const deviceName = device.accountName || targetSerial;
+  const locale = getDeviceLocale(device);
+  let selectedProvider = providerId || config.lastMusicProvider || 'APPLE_MUSIC';
+
+  const startedAt = Date.now();
+  let effectiveMode = mode;
+  let effectiveText = trimmed;
+  let interpretedSummary = null;
+  let resolvedTrack = null;
+  let usedGemini = false;
+
+  if (mode === 'auto') {
+    let intent = null;
+
+    const hasGeminiKey = Boolean((config.gemini.apiKey || process.env.GEMINI_API_KEY || '').trim());
+    if (hasGeminiKey && config.gemini.enabled) {
+      try {
+        const aiIntent = await interpretWithGemini(trimmed, config.gemini, {
+          defaultMusicProvider: selectedProvider,
+        });
+        if (aiIntent && aiIntent.action) {
+          usedGemini = true;
+          intent = {
+            action: aiIntent.action,
+            text: aiIntent.text || trimmed,
+            providerId: aiIntent.providerId || selectedProvider,
+            volume: aiIntent.volume,
+            summary: aiIntent.explanation || aiIntent.action,
+          };
+
+          if (intent.action === 'music' && intent.providerId === 'APPLE_MUSIC' && intent.text) {
+            const catalogMatch = await resolveAppleMusicTrack(intent.text);
+            if (catalogMatch) {
+              intent.text = catalogMatch.searchPhrase;
+              intent.resolvedTrack = catalogMatch;
+              intent.summary = `Apple Music · "${catalogMatch.trackName}" — ${catalogMatch.artistName}`;
+            }
+          }
+        }
+      } catch (aiErr) {
+        console.warn('[Gemini] Fallback a intérprete local:', aiErr?.message || aiErr);
+      }
+    }
+
+    if (!intent) {
+      intent = await interpretIntent(trimmed, {
+        defaultMusicProvider: selectedProvider,
+      });
+    }
+
+    interpretedSummary = intent.summary;
+
+    if (intent.action === 'stop') {
+      effectiveMode = 'stop';
+      await sendSequenceAsync(targetSerial, 'deviceStop', null);
+    } else if (intent.action === 'volume') {
+      effectiveMode = 'volume';
+      const level = Math.max(0, Math.min(100, Math.round(Number(intent.volume ?? 50))));
+      await sendSequenceAsync(targetSerial, 'volume', level);
+    } else if (intent.action === 'music') {
+      effectiveMode = 'music';
+      selectedProvider = intent.providerId || selectedProvider;
+      effectiveText = intent.text;
+      resolvedTrack = intent.resolvedTrack || null;
+      await playMusicOnDevice(device, selectedProvider, effectiveText);
+    } else if (intent.action === 'speak') {
+      effectiveMode = 'speak';
+      effectiveText = intent.text;
+      const chunks = splitForSpeak(effectiveText, 240);
+      for (const chunk of chunks) {
+        await sendDeviceText(device, 'speak', chunk);
+      }
+    } else if (intent.action === 'announcement') {
+      effectiveMode = 'announcement';
+      effectiveText = intent.text;
+      await sendDeviceText(device, 'announcement', effectiveText);
+    } else {
+      effectiveMode = 'textCommand';
+      effectiveText = intent.text;
+      await sendDeviceText(device, 'textCommand', effectiveText);
+    }
+  } else if (mode === 'speak') {
+    const chunks = splitForSpeak(trimmed, 240);
+    for (const chunk of chunks) {
+      await sendDeviceText(device, 'speak', chunk);
+    }
+  } else if (mode === 'music') {
+    if (selectedProvider === 'APPLE_MUSIC') {
+      resolvedTrack = await resolveAppleMusicTrack(trimmed);
+      if (resolvedTrack) {
+        effectiveText = resolvedTrack.searchPhrase;
+        interpretedSummary = `Catálogo Apple Music → "${resolvedTrack.trackName}" — ${resolvedTrack.artistName}`;
+      }
+    }
+    await playMusicOnDevice(device, selectedProvider, effectiveText);
+  } else {
+    await sendDeviceText(device, mode, trimmed);
+  }
+
+  saveConfig({
+    lastDeviceSerial: targetSerial,
+    ...(effectiveMode === 'music' ? { lastMusicProvider: selectedProvider } : {}),
+  });
+
+  const durationMs = Date.now() - startedAt;
+  console.log(
+    `[Alexa] ${mode}->${effectiveMode}${effectiveMode === 'music' ? `:${selectedProvider}` : ''} (${locale}) -> "${deviceName}" en ${durationMs}ms${interpretedSummary ? ` | ${interpretedSummary}` : ''}`
+  );
+
+  const entry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: new Date().toISOString(),
+    serialNumber: targetSerial,
+    deviceName,
+    mode: effectiveMode,
+    requestedMode: mode,
+    usedGemini,
+    ...(effectiveMode === 'music' ? { providerId: selectedProvider } : {}),
+    ...(interpretedSummary ? { interpretedSummary } : {}),
+    ...(resolvedTrack ? { resolvedTrack } : {}),
+    text: trimmed,
+    ok: true,
+    durationMs,
+  };
+  appendHistory(entry);
+
+  let spoken = `Listo en ${deviceName}.`;
+  if (effectiveMode === 'music') {
+    spoken = resolvedTrack
+      ? `Reproduciendo ${resolvedTrack.trackName} de ${resolvedTrack.artistName}.`
+      : `Reproduciendo ${effectiveText}.`;
+  } else if (effectiveMode === 'volume') {
+    spoken = interpretedSummary || 'Volumen actualizado.';
+  } else if (effectiveMode === 'stop') {
+    spoken = 'Reproducción detenida.';
+  } else if (effectiveMode === 'speak' || effectiveMode === 'announcement') {
+    spoken = 'Mensaje enviado a tu Echo.';
+  }
+
+  return { entry, spoken };
+}
+
 app.post('/api/send', async (req, res) => {
   if (IS_VERCEL) await ensureAlexaConnected();
   if (state.status !== 'connected' || !alexa) {
@@ -798,174 +975,80 @@ app.post('/api/send', async (req, res) => {
   }
 
   const { serialNumber, mode = 'textCommand', text, providerId } = req.body || {};
-  const trimmed = typeof text === 'string' ? text.trim() : '';
-
-  if (!serialNumber) {
-    return res.status(400).json({ error: 'Selecciona un dispositivo Echo.' });
-  }
-  if (!trimmed) {
-    return res.status(400).json({ error: 'Escribe un mensaje antes de enviar.' });
-  }
-
-  const allowedModes = ['auto', 'textCommand', 'speak', 'announcement', 'music'];
-  if (!allowedModes.includes(mode)) {
-    return res.status(400).json({ error: `Modo no soportado: ${mode}` });
-  }
-
-  const device = alexa.find(serialNumber);
-  if (!device) {
-    return res.status(404).json({ error: 'Dispositivo Echo no encontrado.' });
-  }
-  const deviceName = device.accountName || serialNumber;
-  const locale = getDeviceLocale(device);
-  const config = loadConfig();
-  let selectedProvider = providerId || config.lastMusicProvider || 'APPLE_MUSIC';
-
-  const startedAt = Date.now();
   try {
-    let effectiveMode = mode;
-    let effectiveText = trimmed;
-    let interpretedSummary = null;
-    let resolvedTrack = null;
-    let usedGemini = false;
-
-    if (mode === 'auto') {
-      let intent = null;
-
-      // 1) Intentar primero con Gemini si está configurado y habilitado
-      const hasGeminiKey = Boolean((config.gemini.apiKey || process.env.GEMINI_API_KEY || '').trim());
-      if (hasGeminiKey && config.gemini.enabled) {
-        try {
-          const aiIntent = await interpretWithGemini(trimmed, config.gemini, {
-            defaultMusicProvider: selectedProvider,
-          });
-          if (aiIntent && aiIntent.action) {
-            usedGemini = true;
-            intent = {
-              action: aiIntent.action,
-              text: aiIntent.text || trimmed,
-              providerId: aiIntent.providerId || selectedProvider,
-              volume: aiIntent.volume,
-              summary: aiIntent.explanation || aiIntent.action,
-            };
-
-            // Si Gemini eligió música en Apple Music, confirmamos título exacto en catálogo oficial
-            if (intent.action === 'music' && intent.providerId === 'APPLE_MUSIC' && intent.text) {
-              const catalogMatch = await resolveAppleMusicTrack(intent.text);
-              if (catalogMatch) {
-                intent.text = catalogMatch.searchPhrase;
-                intent.resolvedTrack = catalogMatch;
-                intent.summary = `Apple Music · "${catalogMatch.trackName}" — ${catalogMatch.artistName}`;
-              }
-            }
-          }
-        } catch (aiErr) {
-          console.warn('[Gemini] Fallback a intérprete local:', aiErr?.message || aiErr);
-        }
-      }
-
-      // 2) Fallback automático al intérprete local si no hay Gemini o falló
-      if (!intent) {
-        intent = await interpretIntent(trimmed, {
-          defaultMusicProvider: selectedProvider,
-        });
-      }
-
-      interpretedSummary = intent.summary;
-
-      if (intent.action === 'stop') {
-        effectiveMode = 'stop';
-        await sendSequenceAsync(serialNumber, 'deviceStop', null);
-      } else if (intent.action === 'volume') {
-        effectiveMode = 'volume';
-        const level = Math.max(0, Math.min(100, Math.round(Number(intent.volume ?? 50))));
-        await sendSequenceAsync(serialNumber, 'volume', level);
-      } else if (intent.action === 'music') {
-        effectiveMode = 'music';
-        selectedProvider = intent.providerId || selectedProvider;
-        effectiveText = intent.text;
-        resolvedTrack = intent.resolvedTrack || null;
-        await playMusicOnDevice(device, selectedProvider, effectiveText);
-      } else if (intent.action === 'speak') {
-        effectiveMode = 'speak';
-        effectiveText = intent.text;
-        const chunks = splitForSpeak(effectiveText, 240);
-        for (const chunk of chunks) {
-          await sendDeviceText(device, 'speak', chunk);
-        }
-      } else if (intent.action === 'announcement') {
-        effectiveMode = 'announcement';
-        effectiveText = intent.text;
-        await sendDeviceText(device, 'announcement', effectiveText);
-      } else {
-        effectiveMode = 'textCommand';
-        effectiveText = intent.text;
-        await sendDeviceText(device, 'textCommand', effectiveText);
-      }
-    } else if (mode === 'speak') {
-      const chunks = splitForSpeak(trimmed, 240);
-      for (const chunk of chunks) {
-        await sendDeviceText(device, 'speak', chunk);
-      }
-    } else if (mode === 'music') {
-      if (selectedProvider === 'APPLE_MUSIC') {
-        resolvedTrack = await resolveAppleMusicTrack(trimmed);
-        if (resolvedTrack) {
-          effectiveText = resolvedTrack.searchPhrase;
-          interpretedSummary = `Catálogo Apple Music → "${resolvedTrack.trackName}" — ${resolvedTrack.artistName}`;
-        }
-      }
-      await playMusicOnDevice(device, selectedProvider, effectiveText);
-    } else {
-      await sendDeviceText(device, mode, trimmed);
-    }
-
-    saveConfig({
-      lastDeviceSerial: serialNumber,
-      ...(effectiveMode === 'music' ? { lastMusicProvider: selectedProvider } : {}),
-    });
-
-    const durationMs = Date.now() - startedAt;
-    console.log(
-      `[Alexa] ${mode}->${effectiveMode}${effectiveMode === 'music' ? `:${selectedProvider}` : ''} (${locale}) -> "${deviceName}" en ${durationMs}ms${interpretedSummary ? ` | ${interpretedSummary}` : ''}`
-    );
-
-    const entry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      timestamp: new Date().toISOString(),
-      serialNumber,
-      deviceName,
-      mode: effectiveMode,
-      requestedMode: mode,
-      usedGemini,
-      ...(effectiveMode === 'music' ? { providerId: selectedProvider } : {}),
-      ...(interpretedSummary ? { interpretedSummary } : {}),
-      ...(resolvedTrack ? { resolvedTrack } : {}),
-      text: trimmed,
-      ok: true,
-      durationMs,
-    };
-    appendHistory(entry);
+    const { entry } = await executeCommand({ serialNumber, mode, text, providerId });
     res.json({
       ok: true,
       entry,
       gemini: getSafeGeminiPublicState(loadConfig()),
     });
   } catch (err) {
+    const status = err?.statusCode || 500;
     const message = err?.message || String(err);
     console.error('[Alexa] Error enviando comando:', message);
-    const entry = {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      timestamp: new Date().toISOString(),
-      serialNumber,
-      deviceName,
-      mode,
-      text: trimmed,
+    if (status === 500) {
+      const device = serialNumber ? alexa.find(serialNumber) : null;
+      appendHistory({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: new Date().toISOString(),
+        serialNumber: serialNumber || '',
+        deviceName: device?.accountName || serialNumber || 'Echo',
+        mode,
+        text: String(text || '').trim(),
+        ok: false,
+        error: message,
+      });
+    }
+    res.status(status).json({ ok: false, error: message });
+  }
+});
+
+// Endpoint directo para Atajos de Siri (iPhone / Mac) — 1 sola acción POST
+app.post('/api/shortcut', async (req, res) => {
+  if (APP_PASSWORD) {
+    const authHeader = req.headers.authorization || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const provided =
+      req.body?.password ||
+      req.headers['x-app-password'] ||
+      bearer ||
+      '';
+    if (!safeEqual(String(provided).trim(), APP_PASSWORD)) {
+      return res.status(401).json({ ok: false, spoken: 'Contraseña incorrecta.' });
+    }
+  }
+
+  if (IS_VERCEL) await ensureAlexaConnected();
+  if (state.status !== 'connected' || !alexa) {
+    return res.status(503).json({
       ok: false,
-      error: message,
-    };
-    appendHistory(entry);
-    res.status(500).json({ ok: false, error: message, entry });
+      spoken: 'Tu Echo no está conectado ahora mismo.',
+    });
+  }
+
+  const text = String(req.body?.text || req.body?.comando || '').trim();
+  const mode = req.body?.mode || 'auto';
+  const serialNumber = req.body?.serialNumber || '';
+  const providerId = req.body?.providerId || '';
+
+  if (!text) {
+    return res.status(400).json({ ok: false, spoken: 'No escuché ningún comando.' });
+  }
+
+  try {
+    const { entry, spoken } = await executeCommand({ serialNumber, mode, text, providerId });
+    res.json({
+      ok: true,
+      spoken,
+      device: entry.deviceName,
+      mode: entry.mode,
+      summary: entry.interpretedSummary || entry.text,
+    });
+  } catch (err) {
+    res.status(err?.statusCode || 500).json({
+      ok: false,
+      spoken: `Error: ${err?.message || 'No se pudo enviar.'}`,
+    });
   }
 });
 
