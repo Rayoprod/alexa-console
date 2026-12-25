@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { GoogleGenAI } = require('@google/genai');
+const { shouldSearchWeb, searchWebContext } = require('./web-search');
 
 const DATA_DIR = process.env.VERCEL
   ? path.join('/tmp', 'alexa-data')
@@ -202,18 +203,28 @@ async function interpretWithGemini(userText, geminiConfig, context = {}) {
 
   const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 7000 } });
 
+  let webContext = '';
+  if (shouldSearchWeb(userText, { isMusicFallback: true })) {
+    webContext = await searchWebContext(userText);
+  }
+
+  const inputPayload = webContext
+    ? `Pedido del usuario: ${userText}\n\nInformación actualizada de internet:\n${webContext}`
+    : userText;
+
   const systemInstruction = [
     'Eres un experto musical y detective de canciones conectado a un Amazon Echo Dot con Apple Music.',
     'El usuario escribe o dicta el nombre de una canción (muchas veces mal escrito, mal pronunciado o transcrito fonéticamente al español por Alexa), una letra parcial, una película/serie, una descripción vaga, un estado de ánimo, o un control de reproducción (volumen/detener).',
     `El proveedor musical por defecto es ${defaultProvider}.`,
     'Reglas:',
+    '- Si se proporciona "Información actualizada de internet", úsala como fuente prioritaria para identificar canciones virales, estrenos o temas de películas recientes.',
     '- Analiza SIEMPRE posibles errores fonéticos de dictado en español (ej. "blaindin laits de de wiken" -> songTitle="Blinding Lights", artistName="The Weeknd"; "bohemian rapsodi" -> "Bohemian Rhapsody", "Queen"; "navidark de jean paul medria" -> "Navidarks", "Jean Paul Medroa").',
     '- Si el usuario describe una canción por su letra, película, serie o estilo (ej. "la de queen que dice mama just killed a man"), deduce la canción exacta y llena songTitle, artistName y text="Título de Artista".',
     '- Si pide un género, artista o ambiente (ej. "algo tranquilo para trabajar", "rock peruano"), usa action="music" con una frase limpia y corta en text (sin songTitle).',
     '- Si pide subir/bajar/cambiar el volumen, devuelve action="volume" con volume (0-100).',
     '- Si pide parar/detener/pausar/silenciar la música, devuelve action="stop".',
     '- Solo si claramente NO es música ni audio (ej. clima, alarma, luz), usa action="textCommand".',
-    '- En explanation escribe algo ultra corto (ej. "Blinding Lights — The Weeknd" o "Música relajante").',
+    '- En explanation escribe algo ultra corto (ej. "The End of the World — Sienna Spiro" o "Música relajante").',
     'Responde únicamente JSON válido siguiendo el esquema.',
   ].join('\n');
 
@@ -221,7 +232,7 @@ async function interpretWithGemini(userText, geminiConfig, context = {}) {
     const interaction = await ai.interactions.create({
       model,
       system_instruction: systemInstruction,
-      input: userText,
+      input: inputPayload,
       store: false,
       response_format: {
         type: 'text',

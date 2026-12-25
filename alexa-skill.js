@@ -1,5 +1,6 @@
 const { GoogleGenAI } = require('@google/genai');
 const { resolveAppleMusicTrack } = require('./intent-router');
+const { shouldSearchWeb, searchWebContext } = require('./web-search');
 
 const SKILL_SCHEMA = {
   type: 'object',
@@ -84,15 +85,23 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
     .map((h) => `${h.role === 'user' ? 'Usuario' : 'Asistente'}: ${h.text}`)
     .join('\n');
 
-  const prompt = contextLines
-    ? `Historial reciente:\n${contextLines}\n\nUsuario ahora: ${userText}`
-    : userText;
+  let webContext = '';
+  if (shouldSearchWeb(userText, { isMusicFallback: true })) {
+    webContext = await searchWebContext(userText, { timeoutMs: 2600 });
+  }
+
+  const promptParts = [];
+  if (contextLines) promptParts.push(`Historial reciente:\n${contextLines}`);
+  if (webContext) promptParts.push(`Información actualizada de internet:\n${webContext}`);
+  promptParts.push(`Usuario ahora: ${userText}`);
+  const prompt = promptParts.join('\n\n');
 
   const systemInstruction = [
     'Eres un asistente de voz inteligente, cálido y muy natural que vive dentro de un Amazon Echo Dot en español.',
     'Hablas como una persona real y cercana, nunca robótico. Tus respuestas se leen en voz alta, así que sé claro, directo y breve (1 a 3 frases).',
     'Reglas:',
     '- Nunca uses markdown, asteriscos, listas con guiones ni emojis.',
+    '- Si se incluye "Información actualizada de internet", úsala como fuente prioritaria para responder sobre noticias actuales, estrenos o canciones virales recientes.',
     '- Si el usuario pide poner una canción, artista, letra parcial, película o ambiente musical (aunque Alexa haya transcrito mal la pronunciación en inglés o español, ej. "blaindin laits" -> "Blinding Lights", "navidark" -> "Navidarks"), analiza cuidadosamente y deduce la canción más probable: usa action="music", llena songTitle, artistName y musicQuery="Título de Artista", y en reply di algo breve como "Claro, te pongo Blinding Lights de The Weeknd".',
     '- Si pide cambiar el volumen, usa action="volume" con volume (0-100) y confirma brevemente en reply.',
     '- Si pide detener o pausar la música, usa action="stop".',
