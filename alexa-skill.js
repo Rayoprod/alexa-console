@@ -282,7 +282,7 @@ async function handleAlexaSkillRequest(body, deps) {
     // Atajos instantáneos (0 ms, sin gastar cuota de Gemini ni riesgo de timeout)
     const lowerQ = query.toLowerCase();
     let ai = null;
-    if (/^(?:gracias|muchas\s+gracias|chao|adi[oó]s|hasta\s+luego|eso\s+es\s+todo|nada\s+m[aá]s)\s*[!.?]*$/i.test(lowerQ)) {
+    if (/^(?:(?:listo|ok|vale|bueno|perfecto|muchas)\s+)?(?:gracias|chao|chau|adi[oó]s|hasta\s+luego|nos\s+vemos|eso\s+es\s+todo|nada\s+m[aá]s)(?:[\s,]+(?:gracias|chao|chau|adi[oó]s|hasta\s+luego|nos\s+vemos|eso\s+es\s+todo|nada\s+m[aá]s))*\s*[!.?]*$/i.test(lowerQ)) {
       ai = { action: 'end', reply: 'De nada, aquí estoy cuando me necesites.' };
     } else if (/^(?:siguiente|salta|saltar|otra\s+canci[oó]n|next)\s*[!.?]*$/i.test(lowerQ)) {
       ai = { action: 'next', reply: '' };
