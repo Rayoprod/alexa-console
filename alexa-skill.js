@@ -1,0 +1,265 @@
+const { GoogleGenAI } = require('@google/genai');
+const { resolveAppleMusicTrack } = require('./intent-router');
+
+const SKILL_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: {
+      type: 'string',
+      description:
+        'Respuesta natural en español para leer en voz alta en un Echo Dot. Máximo 2 o 3 frases claras, sin markdown, sin asteriscos ni emojis.',
+    },
+    action: {
+      type: 'string',
+      enum: ['none', 'music', 'volume', 'stop', 'end'],
+      description:
+        'Usa "none" para conversar o responder preguntas; "music" si pide poner música/canción; "volume" si pide cambiar volumen; "stop" si pide detener música; "end" si se despide.',
+    },
+    musicQuery: {
+      type: 'string',
+      description: 'Solo cuando action="music": "Título Exacto de Artista" o género limpio.',
+    },
+    volume: {
+      type: 'number',
+      description: 'Solo cuando action="volume": número entre 0 y 100.',
+    },
+  },
+  required: ['reply', 'action'],
+};
+
+function cleanForSpeech(text) {
+  return String(text || '')
+    .replace(/[*_`#<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildAlexaResponse({ speech, reprompt = null, shouldEndSession = false, sessionAttributes = {} }) {
+  const response = {
+    outputSpeech: {
+      type: 'PlainText',
+      text: cleanForSpeech(speech) || 'Listo.',
+    },
+    shouldEndSession,
+  };
+
+  if (!shouldEndSession && reprompt) {
+    response.reprompt = {
+      outputSpeech: {
+        type: 'PlainText',
+        text: cleanForSpeech(reprompt),
+      },
+    };
+  }
+
+  return {
+    version: '1.0',
+    sessionAttributes,
+    response,
+  };
+}
+
+async function askGeminiForSkill(userText, history, geminiConfig) {
+  const apiKey = (geminiConfig?.apiKey || process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    return {
+      reply: 'Todavía no hay una clave de Gemini configurada en el servidor.',
+      action: 'end',
+    };
+  }
+
+  const model = geminiConfig?.model || 'gemini-3.5-flash-lite';
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { timeout: 6500 } });
+
+  const recentHistory = Array.isArray(history) ? history.slice(-6) : [];
+  const contextLines = recentHistory
+    .map((h) => `${h.role === 'user' ? 'Usuario' : 'Asistente'}: ${h.text}`)
+    .join('\n');
+
+  const prompt = contextLines
+    ? `Historial reciente:\n${contextLines}\n\nUsuario ahora: ${userText}`
+    : userText;
+
+  const systemInstruction = [
+    'Eres un asistente de voz inteligente, cálido y muy natural que vive dentro de un Amazon Echo Dot en español.',
+    'Hablas como una persona real y cercana, nunca robótico. Tus respuestas se leen en voz alta, así que sé claro, directo y breve (1 a 3 frases).',
+    'Reglas:',
+    '- Nunca uses markdown, asteriscos, listas con guiones ni emojis.',
+    '- Si el usuario pide poner una canción, artista o ambiente musical (ej. "pon algo tranquilo", "reproduce navidark de jean paul medroa"), usa action="music", pon en musicQuery el título exacto y artista si lo conoces (o el género), y en reply di algo breve como "Claro, te pongo Navidarks de Jean Paul Medroa".',
+    '- Si pide cambiar el volumen, usa action="volume" con volume (0-100) y confirma brevemente en reply.',
+    '- Si pide detener o pausar la música, usa action="stop".',
+    '- Si se despide ("gracias", "chao", "eso es todo", "adiós"), usa action="end" y despídete con naturalidad.',
+    '- Para preguntas, consejos, chistes o conversación libre, usa action="none" y responde de forma útil y natural.',
+    'Devuelve únicamente JSON válido siguiendo el esquema.',
+  ].join('\n');
+
+  const interaction = await ai.interactions.create({
+    model,
+    system_instruction: systemInstruction,
+    input: prompt,
+    store: false,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: SKILL_SCHEMA,
+    },
+  });
+
+  const raw = (interaction?.output_text || '').trim();
+  const parsed = JSON.parse(raw);
+  return parsed;
+}
+
+async function handleAlexaSkillRequest(body, deps) {
+  const { loadConfig, ensureAlexaConnected, executeCommand } = deps;
+
+  const expectedSkillId = (process.env.ALEXA_SKILL_ID || '').trim();
+  const incomingSkillId = body?.session?.application?.applicationId || body?.context?.System?.application?.applicationId;
+  if (expectedSkillId && incomingSkillId && expectedSkillId !== incomingSkillId) {
+    throw Object.assign(new Error('Skill ID no autorizado'), { statusCode: 403 });
+  }
+
+  const req = body?.request || {};
+  const reqType = req.type;
+  const sessionAttributes = { ...(body?.session?.attributes || {}) };
+  const history = Array.isArray(sessionAttributes.history) ? sessionAttributes.history : [];
+
+  // 1. Al abrir la Skill ("Alexa, abre asistente")
+  if (reqType === 'LaunchRequest') {
+    return buildAlexaResponse({
+      speech: 'Hola, te escucho. ¿Qué necesitas?',
+      reprompt: 'Dime lo que quieras, te escucho.',
+      shouldEndSession: false,
+      sessionAttributes: { history: [] },
+    });
+  }
+
+  // 2. Fin de sesión
+  if (reqType === 'SessionEndedRequest') {
+    return buildAlexaResponse({ speech: '', shouldEndSession: true });
+  }
+
+  // 3. Intents
+  if (reqType === 'IntentRequest') {
+    const intentName = req.intent?.name || '';
+
+    if (intentName === 'AMAZON.StopIntent' || intentName === 'AMAZON.CancelIntent') {
+      return buildAlexaResponse({
+        speech: 'Listo, aquí estoy cuando me necesites.',
+        shouldEndSession: true,
+      });
+    }
+
+    if (intentName === 'AMAZON.HelpIntent') {
+      return buildAlexaResponse({
+        speech: 'Puedes hablarme de forma natural, hacerme preguntas o pedirme cualquier canción de Apple Music. ¿Qué te gustaría?',
+        reprompt: '¿Qué te gustaría hacer?',
+        shouldEndSession: false,
+        sessionAttributes,
+      });
+    }
+
+    const query = (
+      req.intent?.slots?.query?.value ||
+      req.intent?.slots?.frase?.value ||
+      ''
+    ).trim();
+
+    if (!query) {
+      return buildAlexaResponse({
+        speech: 'No alcancé a escucharte bien. ¿Me lo repites?',
+        reprompt: '¿Qué necesitas?',
+        shouldEndSession: false,
+        sessionAttributes,
+      });
+    }
+
+    const config = loadConfig();
+    try {
+      const ai = await askGeminiForSkill(query, history, config.gemini);
+      const reply = cleanForSpeech(ai.reply || 'Listo.');
+      const nextHistory = [
+        ...history,
+        { role: 'user', text: query },
+        { role: 'assistant', text: reply },
+      ].slice(-6);
+
+      // Si Gemini detectó música, volumen o detener, lo ejecutamos en el Echo Dot
+      if (ai.action === 'music' && ai.musicQuery) {
+        let finalQuery = ai.musicQuery;
+        const catalog = await resolveAppleMusicTrack(ai.musicQuery);
+        if (catalog) finalQuery = catalog.searchPhrase;
+
+        try {
+          await ensureAlexaConnected();
+          await executeCommand({
+            mode: 'music',
+            text: finalQuery,
+            providerId: config.lastMusicProvider || 'APPLE_MUSIC',
+          });
+        } catch (e) {
+          console.warn('[Alexa Skill] Error lanzando música:', e.message);
+        }
+
+        return buildAlexaResponse({
+          speech: reply,
+          shouldEndSession: true,
+        });
+      }
+
+      if (ai.action === 'volume' && typeof ai.volume === 'number') {
+        await ensureAlexaConnected();
+        await executeCommand({
+          mode: 'music',
+          text: `volumen ${Math.max(0, Math.min(100, Math.round(ai.volume)))}`,
+        }).catch(() => {});
+
+        return buildAlexaResponse({
+          speech: reply,
+          reprompt: '¿Algo más?',
+          shouldEndSession: false,
+          sessionAttributes: { history: nextHistory },
+        });
+      }
+
+      if (ai.action === 'stop') {
+        await ensureAlexaConnected();
+        await executeCommand({ mode: 'music', text: 'para' }).catch(() => {});
+        return buildAlexaResponse({
+          speech: reply,
+          shouldEndSession: true,
+        });
+      }
+
+      if (ai.action === 'end') {
+        return buildAlexaResponse({
+          speech: reply,
+          shouldEndSession: true,
+        });
+      }
+
+      // Conversación normal: deja el micrófono abierto para seguir charlando
+      return buildAlexaResponse({
+        speech: reply,
+        reprompt: '¿Quieres preguntarme algo más?',
+        shouldEndSession: false,
+        sessionAttributes: { history: nextHistory },
+      });
+    } catch (err) {
+      console.error('[Alexa Skill] Error con Gemini:', err?.message || err);
+      return buildAlexaResponse({
+        speech: 'Tuve un problema temporal conectando con la inteligencia artificial. Intenta de nuevo en un momento.',
+        reprompt: '¿Quieres intentarlo de nuevo?',
+        shouldEndSession: false,
+        sessionAttributes,
+      });
+    }
+  }
+
+  return buildAlexaResponse({
+    speech: 'Listo.',
+    shouldEndSession: true,
+  });
+}
+
+module.exports = { handleAlexaSkillRequest };

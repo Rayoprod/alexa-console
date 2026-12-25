@@ -11,6 +11,7 @@ const {
   getUsageSummary,
   resetDailyUsage,
 } = require('./gemini-assistant');
+const { handleAlexaSkillRequest } = require('./alexa-skill');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PROXY_PORT = Number(process.env.PROXY_PORT) || 3456;
@@ -622,7 +623,9 @@ app.post('/api/lock/logout', (req, res) => {
 
 // Middleware de protección para el resto de /api/*
 app.use('/api', (req, res, next) => {
-  if (req.path.startsWith('/lock/') || req.path === '/shortcut') return next();
+  if (req.path.startsWith('/lock/') || req.path === '/shortcut' || req.path === '/alexa-skill') {
+    return next();
+  }
   if (!isUnlocked(req)) {
     return res.status(401).json({ error: 'Acceso protegido', locked: true });
   }
@@ -1129,6 +1132,31 @@ app.post('/api/shortcut', async (req, res) => {
     res.status(err?.statusCode || 500).json({
       ok: false,
       spoken: `Error: ${err?.message || 'No se pudo enviar.'}`,
+    });
+  }
+});
+
+// Endpoint oficial para Custom Alexa Skill (Nivel 2: hablar directo al Echo Dot con Gemini)
+app.post('/api/alexa-skill', async (req, res) => {
+  try {
+    const response = await handleAlexaSkillRequest(req.body, {
+      loadConfig,
+      ensureAlexaConnected,
+      executeCommand,
+    });
+    res.json(response);
+  } catch (err) {
+    const status = err?.statusCode || 500;
+    console.error('[Alexa Skill] Error:', err?.message || err);
+    res.status(status).json({
+      version: '1.0',
+      response: {
+        outputSpeech: {
+          type: 'PlainText',
+          text: 'Ocurrió un error al procesar tu solicitud.',
+        },
+        shouldEndSession: true,
+      },
     });
   }
 });
