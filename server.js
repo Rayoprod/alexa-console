@@ -794,6 +794,24 @@ app.post('/api/devices/refresh', async (req, res) => {
   });
 });
 
+async function playMusicWithFallback(device, providerId, searchPhrase) {
+  try {
+    await playMusicOnDevice(device, providerId, searchPhrase);
+  } catch (err) {
+    console.warn('[Alexa] PlaySearchPhrase falló, usando textCommand fallback:', err?.message || err);
+    const providerName =
+      providerId === 'APPLE_MUSIC'
+        ? 'apple music'
+        : providerId === 'SPOTIFY'
+          ? 'spotify'
+          : '';
+    const cmd = providerName
+      ? `reproduce ${searchPhrase} en ${providerName}`
+      : `reproduce ${searchPhrase}`;
+    await sendDeviceText(device, 'textCommand', cmd);
+  }
+}
+
 async function executeCommand({ serialNumber, mode = 'auto', text, providerId }) {
   const trimmed = typeof text === 'string' ? text.trim() : '';
   const allowedModes = ['auto', 'textCommand', 'speak', 'announcement', 'music'];
@@ -943,7 +961,7 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
         if (resolvedTrack) {
           effectiveText = resolvedTrack.searchPhrase;
           interpretedSummary = `${resolvedTrack.trackName} — ${resolvedTrack.artistName}`;
-          await playMusicOnDevice(device, selectedProvider, effectiveText);
+          await playMusicWithFallback(device, selectedProvider, effectiveText);
         } else {
           // 3) No hubo coincidencia clara en catálogo -> activar Gemini IA automáticamente
           const hasGeminiKey = Boolean((config.gemini.apiKey || process.env.GEMINI_API_KEY || '').trim());
@@ -995,7 +1013,7 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
                   } else {
                     interpretedSummary = aiIntent.explanation || effectiveText;
                   }
-                  await playMusicOnDevice(device, selectedProvider, effectiveText);
+                  await playMusicWithFallback(device, selectedProvider, effectiveText);
                 }
               }
             } catch (aiErr) {
@@ -1006,7 +1024,7 @@ async function executeCommand({ serialNumber, mode = 'auto', text, providerId })
           if (!handledByAi) {
             effectiveText = cleanQuery || trimmed;
             interpretedSummary = effectiveText;
-            await playMusicOnDevice(device, selectedProvider, effectiveText);
+            await playMusicWithFallback(device, selectedProvider, effectiveText);
           }
         }
       }
