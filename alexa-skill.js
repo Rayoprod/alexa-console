@@ -113,7 +113,7 @@ async function askGeminiForSkill(userText, history, geminiConfig) {
     'Tus respuestas se leen en voz alta: sé claro, natural y breve (1 a 3 frases). Nunca uses markdown, asteriscos ni emojis. NUNCA menciones Spotify.',
     'Reglas:',
     '- IMPORTANTE: Alexa suele recortar la primera palabra ("pon", "reproduce", "dime", "apaga", "enciende"). Deduce siempre la intención real aunque falte el verbo inicial.',
-    '- MÚSICA (action="music"): Si menciona canción, artista, letra, película, género o playlist (ej. "la mejor playlist para dormir", "música relajante", "navidark de jean paul medroa"), usa action="music". Para playlists/ambientes pon en musicQuery una frase limpia para Apple Music (ej. "música para dormir", "lofi chill") y deja songTitle/artistName vacíos. Para canciones específicas corrige errores fonéticos de dictado (ej. "blaindin laits" -> songTitle="Blinding Lights", artistName="The Weeknd") y pon musicQuery="Título de Artista".',
+    '- MÚSICA (action="music"): Si menciona canción, artista, letra, película, género, playlist o dice "que pongas alguna canción / que pongas música / quiero escuchar..." (aunque falte "necesito" o "pon" al inicio), usa action="music". Para playlists/ambientes pon en musicQuery una frase limpia para Apple Music (ej. "música para dormir", "lofi chill", "éxitos actuales") y deja songTitle/artistName vacíos. Para canciones específicas corrige errores fonéticos de dictado (ej. "blaindin laits" -> songTitle="Blinding Lights", artistName="The Weeknd") y pon musicQuery="Título de Artista".',
     '- CONTROLES DE AUDIO: si pide pausar -> action="pause"; continuar/reanudar -> action="resume"; siguiente/saltar canción -> action="next"; canción anterior -> action="previous"; detener/callar -> action="stop"; subir/bajar/poner volumen -> action="volume" con volume (0-100; si dice "súbele" sin número usa 70, "bájale" usa 25, "silencio" usa 0).',
     '- DOMÓTICA / ALARMAS / TEMPORIZADORES (action="textCommand"): si pide encender/apagar luces, poner alarma, temporizador o recordatorio, usa action="textCommand" y pon en commandText el comando completo en español (ej. "apaga la luz de la sala", "pon una alarma a las 7 de la mañana").',
     '- INTERNET: si se incluye "Información actualizada de internet", úsala como fuente prioritaria para canciones virales, películas recientes o noticias.',
@@ -187,9 +187,11 @@ async function handleAlexaSkillRequest(body, deps) {
   const history = Array.isArray(sessionAttributes.history) ? sessionAttributes.history : [];
 
   if (reqType === 'LaunchRequest') {
+    const greetings = ['Dime.', 'A la orden, ¿qué sucede?'];
+    const greeting = greetings[Math.floor(Math.random() * greetings.length)];
     return buildAlexaResponse({
-      speech: 'Hola, te escucho. ¿Qué necesitas?',
-      reprompt: 'Dime lo que quieras, te escucho.',
+      speech: greeting,
+      reprompt: 'Dime, te escucho.',
       shouldEndSession: false,
       sessionAttributes: { history: [] },
     });

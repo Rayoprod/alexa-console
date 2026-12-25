@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "estrella azul",
+      "invocationName": "modo pro",
       "intents": [
         {
           "name": "ChatIntent",
@@ -14,13 +14,19 @@
           "samples": [
             "oye {query}",
             "hola {query}",
+            "a ver {query}",
+            "por favor {query}",
             "dime {query}",
             "cuéntame {query}",
             "háblame {query}",
             "explícame {query}",
             "recomiéndame {query}",
             "quiero {query}",
+            "quisiera {query}",
             "necesito {query}",
+            "tengo ganas de {query}",
+            "me puedes {query}",
+            "será que {query}",
             "pon {query}",
             "ponme {query}",
             "reproduce {query}",
@@ -30,6 +36,7 @@
             "puedes {query}",
             "ayúdame {query}",
             "qué {query}",
+            "que {query}",
             "cómo {query}",
             "quién {query}",
             "cuál {query}",
